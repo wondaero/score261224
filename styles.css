@@ -229,6 +229,45 @@ body::before {
   flex-wrap: wrap;
 }
 
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.music-control-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.volume-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 9px;
+  height: 31px;
+  border-radius: var(--radius-sm);
+  background: var(--gold-soft);
+  border: 1px solid var(--gold-border);
+}
+
+.volume-pill[hidden] {
+  display: none;
+}
+
+.volume-slider {
+  width: 68px;
+  accent-color: var(--gold);
+  cursor: pointer;
+  margin: 0;
+}
+
 /* Reusable Buttons */
 .btn {
   appearance: none;
@@ -716,6 +755,41 @@ button:focus-visible {
 
 .ranking-row.is-rank-1.is-selected {
   background: linear-gradient(135deg, rgba(230, 193, 115, 0.22), rgba(26, 56, 46, 0.95));
+}
+
+.ranking-row.is-climbing,
+.ranking-row.is-dropping {
+  z-index: 5;
+}
+
+.ranking-row.is-climbing {
+  border-color: #65cfa0;
+  box-shadow: 0 0 0 1px rgba(101, 207, 160, 0.35), 0 14px 30px rgba(0, 0, 0, 0.42);
+}
+
+.ranking-row.is-dropping {
+  border-color: #ef7c79;
+  box-shadow: 0 0 0 1px rgba(239, 124, 121, 0.35), 0 14px 30px rgba(0, 0, 0, 0.42);
+}
+
+.rank-move-tag {
+  font-size: 0.72rem;
+  font-weight: 700;
+  padding: 2px 6px;
+  border-radius: var(--radius-pill);
+  flex-shrink: 0;
+}
+
+.rank-move-tag.is-up {
+  background: var(--pine-plus-soft);
+  color: #84f0bd;
+  border: 1px solid var(--pine-plus-border);
+}
+
+.rank-move-tag.is-down {
+  background: var(--cranberry-soft);
+  color: #ffa6a3;
+  border: 1px solid var(--cranberry-border);
 }
 
 /* Rank Badge */

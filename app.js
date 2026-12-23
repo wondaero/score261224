@@ -14,6 +14,9 @@
     presets: [...DEFAULT_PRESETS],
     selectedId: null,
     snowEnabled: !REDUCED_MOTION,
+    stepRankEnabled: !REDUCED_MOTION,
+    musicPlaying: false,
+    musicVolume: 0.35,
     history: [],
     lastActivity: null,
   };
@@ -23,6 +26,12 @@
   // ---------------------------------------------------------------------------
   const el = {
     snowCanvas: document.getElementById("snow-canvas"),
+    toggleMusicBtn: document.getElementById("toggle-music-btn"),
+    musicBtnLabel: document.getElementById("music-btn-label"),
+    musicVolumeWrap: document.getElementById("music-volume-wrap"),
+    musicVolumeInput: document.getElementById("music-volume-input"),
+    toggleStepRankBtn: document.getElementById("toggle-step-rank-btn"),
+    stepRankBtnLabel: document.getElementById("step-rank-btn-label"),
     toggleSnowBtn: document.getElementById("toggle-snow-btn"),
     snowBtnLabel: document.getElementById("snow-btn-label"),
     resetScoresBtn: document.getElementById("reset-scores-btn"),
@@ -65,6 +74,16 @@
   let feedbackTimer = null;
   let pendingDialogAction = null;
 
+  // Step-by-step ranking playback state
+  const rankAnim = {
+    token: 0,
+    timerId: null,
+    settleTimerId: null,
+    movingId: null,
+    direction: 0,
+    visualIds: null,
+  };
+
   // ---------------------------------------------------------------------------
   // Utilities & Storage
   // ---------------------------------------------------------------------------
@@ -99,6 +118,8 @@
         presets: state.presets,
         selectedId: state.selectedId,
         snowEnabled: state.snowEnabled,
+        stepRankEnabled: state.stepRankEnabled,
+        musicVolume: state.musicVolume,
       };
       localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
     } catch {
@@ -141,6 +162,18 @@
 
       if (typeof parsed.snowEnabled === "boolean" && !REDUCED_MOTION) {
         state.snowEnabled = parsed.snowEnabled;
+      }
+
+      if (typeof parsed.stepRankEnabled === "boolean") {
+        state.stepRankEnabled = parsed.stepRankEnabled;
+      }
+
+      if (
+        typeof parsed.musicVolume === "number" &&
+        parsed.musicVolume >= 0.05 &&
+        parsed.musicVolume <= 1
+      ) {
+        state.musicVolume = parsed.musicVolume;
       }
     } catch {
       // Ignore malformed storage data
@@ -215,6 +248,18 @@
     el.resetScoresBtn.disabled = !hasPlayers || !hasAnyScore;
     el.clearAllBtn.disabled = !hasPlayers;
 
+    el.toggleMusicBtn.classList.toggle("is-active", state.musicPlaying);
+    el.toggleMusicBtn.setAttribute("aria-pressed", String(state.musicPlaying));
+    el.musicBtnLabel.textContent = state.musicPlaying ? "노엘 오르골 켜짐" : "노엘 오르골 꺼짐";
+    el.musicVolumeWrap.hidden = !state.musicPlaying;
+    el.musicVolumeInput.value = String(Math.round(state.musicVolume * 100));
+
+    el.toggleStepRankBtn.classList.toggle("is-active", state.stepRankEnabled);
+    el.toggleStepRankBtn.setAttribute("aria-pressed", String(state.stepRankEnabled));
+    el.stepRankBtnLabel.textContent = state.stepRankEnabled
+      ? "한 칸씩 이동 켜짐"
+      : "한 칸씩 이동 꺼짐";
+
     el.toggleSnowBtn.classList.toggle("is-active", state.snowEnabled);
     el.toggleSnowBtn.setAttribute("aria-pressed", String(state.snowEnabled));
     el.snowBtnLabel.textContent = state.snowEnabled ? "눈 효과 켜짐" : "눈 효과 꺼짐";
@@ -286,9 +331,45 @@
     el.undoBtn.disabled = state.history.length === 0;
   }
 
+  function cancelRankAnimation() {
+    rankAnim.token += 1;
+    clearTimeout(rankAnim.timerId);
+    clearTimeout(rankAnim.settleTimerId);
+    rankAnim.timerId = null;
+    rankAnim.settleTimerId = null;
+    rankAnim.movingId = null;
+    rankAnim.direction = 0;
+    rankAnim.visualIds = null;
+  }
+
+  function getRankedPlayersFromOrder(orderIds) {
+    const byId = new Map(state.players.map((p) => [p.id, p]));
+    const ordered = [];
+    orderIds.forEach((id) => {
+      const player = byId.get(id);
+      if (player) ordered.push(player);
+    });
+    return ordered.map((player, idx) => ({
+      ...player,
+      rank: idx + 1,
+      isTied: false,
+    }));
+  }
+
   function renderRankingList(options = {}) {
-    const { animateFlip = false, changedPlayerId = null, delta = 0 } = options;
-    const ranked = getRankedPlayers();
+    const {
+      animateFlip = false,
+      flipDurationMs = 340,
+      changedPlayerId = null,
+      delta = 0,
+      overrideOrderIds = null,
+      movingPlayerId = null,
+      moveDirection = 0,
+    } = options;
+
+    const ranked = Array.isArray(overrideOrderIds)
+      ? getRankedPlayersFromOrder(overrideOrderIds)
+      : getRankedPlayers();
 
     el.playerCountChip.textContent = `참가자 ${ranked.length}명`;
     el.emptyState.hidden = ranked.length > 0;
@@ -311,6 +392,11 @@
 
       if (player.rank === 1) li.classList.add("is-rank-1");
       if (player.id === state.selectedId) li.classList.add("is-selected");
+      if (player.id === movingPlayerId && moveDirection < 0) {
+        li.classList.add("is-climbing");
+      } else if (player.id === movingPlayerId && moveDirection > 0) {
+        li.classList.add("is-dropping");
+      }
 
       const medalClass =
         player.rank === 1
@@ -327,6 +413,10 @@
           : "";
 
       const tieBadge = player.isTied ? `<span class="tie-tag">공동</span>` : "";
+      const moveBadge =
+        player.id === movingPlayerId && moveDirection !== 0
+          ? `<span class="rank-move-tag ${moveDirection < 0 ? "is-up" : "is-down"}">${moveDirection < 0 ? "▲" : "▼"}</span>`
+          : "";
       const selectedBadge =
         player.id === state.selectedId
           ? `<span class="selected-tag">● 선택됨</span>`
@@ -348,6 +438,7 @@
             <span class="player-name-row">
               <span class="player-name">${escapeHtml(player.name)}</span>
               ${tieBadge}
+              ${moveBadge}
               ${selectedBadge}
             </span>
           </span>
@@ -372,6 +463,7 @@
 
     // FLIP Step 2 & 3: Invert and Play smooth rank transitions
     if (animateFlip && !REDUCED_MOTION && prevTops.size > 0) {
+      const durationSec = (flipDurationMs / 1000).toFixed(3);
       el.rankingList.querySelectorAll(".ranking-row").forEach((row) => {
         const oldTop = prevTops.get(row.dataset.id);
         if (oldTop === undefined) return;
@@ -383,8 +475,7 @@
         row.style.transform = `translateY(${dy}px)`;
         // Force reflow
         row.offsetHeight;
-        row.style.transition =
-          "transform 0.34s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.18s ease, border-color 0.18s ease";
+        row.style.transition = `transform ${durationSec}s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.18s ease, border-color 0.18s ease`;
         row.style.transform = "translateY(0)";
 
         const cleanup = () => {
@@ -428,6 +519,91 @@
     renderActivityBar();
   }
 
+  function playStepByStepRank(playerId, delta, preOrderIds, finalOrderIds) {
+    const fromIdx = preOrderIds.indexOf(playerId);
+    const toIdx = finalOrderIds.indexOf(playerId);
+
+    if (
+      !state.stepRankEnabled ||
+      REDUCED_MOTION ||
+      fromIdx === -1 ||
+      toIdx === -1 ||
+      fromIdx === toIdx
+    ) {
+      cancelRankAnimation();
+      renderRankingList({
+        animateFlip: false,
+        changedPlayerId: playerId,
+        delta,
+      });
+      return;
+    }
+
+    const steps = Math.abs(toIdx - fromIdx);
+    const dir = toIdx < fromIdx ? -1 : 1;
+    // Adaptive speed: 280ms per rank, capped at ~2.2s total for large lists
+    const stepMs = Math.max(120, Math.min(280, Math.round(2200 / steps)));
+    const flipMs = Math.max(95, Math.round(stepMs * 0.82));
+
+    const myToken = ++rankAnim.token;
+    clearTimeout(rankAnim.timerId);
+    clearTimeout(rankAnim.settleTimerId);
+
+    const displayIds = [...preOrderIds];
+    let currIdx = fromIdx;
+
+    rankAnim.movingId = playerId;
+    rankAnim.direction = dir;
+    rankAnim.visualIds = [...displayIds];
+
+    // Step 0: Immediately display updated score & floating delta at current slot
+    renderRankingList({
+      animateFlip: false,
+      overrideOrderIds: displayIds,
+      changedPlayerId: playerId,
+      delta,
+      movingPlayerId: playerId,
+      moveDirection: dir,
+    });
+
+    const runNextStep = () => {
+      if (rankAnim.token !== myToken) return;
+
+      const nextIdx = currIdx + dir;
+      const tmp = displayIds[nextIdx];
+      displayIds[nextIdx] = displayIds[currIdx];
+      displayIds[currIdx] = tmp;
+      currIdx = nextIdx;
+      rankAnim.visualIds = [...displayIds];
+
+      const isFinalStep = currIdx === toIdx;
+
+      renderRankingList({
+        animateFlip: true,
+        flipDurationMs: flipMs,
+        overrideOrderIds: isFinalStep ? null : displayIds,
+        movingPlayerId: playerId,
+        moveDirection: dir,
+      });
+
+      if (!isFinalStep) {
+        rankAnim.timerId = setTimeout(runNextStep, stepMs);
+      } else {
+        rankAnim.timerId = null;
+        rankAnim.settleTimerId = setTimeout(() => {
+          if (rankAnim.token !== myToken) return;
+          rankAnim.movingId = null;
+          rankAnim.direction = 0;
+          rankAnim.visualIds = null;
+          renderRankingList({ animateFlip: false });
+        }, flipMs + 180);
+      }
+    };
+
+    // Short beat so user registers the score change before the first climb/drop
+    rankAnim.timerId = setTimeout(runNextStep, 95);
+  }
+
   // ---------------------------------------------------------------------------
   // Actions
   // ---------------------------------------------------------------------------
@@ -448,6 +624,7 @@
       return;
     }
 
+    cancelRankAnimation();
     pushHistory();
 
     const newPlayer = {
@@ -469,6 +646,9 @@
 
   function selectPlayer(id) {
     if (!state.players.some((p) => p.id === id)) return;
+    if (rankAnim.movingId) {
+      cancelRankAnimation();
+    }
     state.selectedId = id;
     saveState();
     renderTargetPanel();
@@ -480,6 +660,27 @@
     if (!player) return;
     if (!Number.isInteger(delta) || delta === 0) return;
 
+    // Preserve seamless mid-climb starting position when rapidly scoring the same player;
+    // otherwise fast-forward any prior player's animation cleanly before starting.
+    let preOrderIds;
+    if (
+      state.stepRankEnabled &&
+      !REDUCED_MOTION &&
+      rankAnim.movingId === player.id &&
+      Array.isArray(rankAnim.visualIds)
+    ) {
+      const validSet = new Set(state.players.map((p) => p.id));
+      preOrderIds = rankAnim.visualIds.filter((id) => validSet.has(id));
+      clearTimeout(rankAnim.timerId);
+      clearTimeout(rankAnim.settleTimerId);
+    } else {
+      if (rankAnim.movingId) {
+        cancelRankAnimation();
+        renderRankingList({ animateFlip: false });
+      }
+      preOrderIds = getSortedPlayers().map((p) => p.id);
+    }
+
     pushHistory();
 
     player.score += delta;
@@ -487,17 +688,19 @@
     state.lastActivity = `<strong>${escapeHtml(player.name)}</strong> <span class="${cls}">${formatDelta(delta)}점</span> (총 ${formatScore(player.score)}점)`;
 
     saveState();
-    renderAll({
-      animateFlip: true,
-      changedPlayerId: player.id,
-      delta,
-    });
+    renderHeaderControls();
+    renderTargetPanel();
+    renderActivityBar();
+
+    const finalOrderIds = getSortedPlayers().map((p) => p.id);
+    playStepByStepRank(player.id, delta, preOrderIds, finalOrderIds);
   }
 
   function deletePlayer(id) {
     const idx = state.players.findIndex((p) => p.id === id);
     if (idx === -1) return;
 
+    cancelRankAnimation();
     pushHistory();
 
     const [removed] = state.players.splice(idx, 1);
@@ -514,6 +717,7 @@
   function resetAllScores() {
     if (state.players.length === 0) return;
 
+    cancelRankAnimation();
     pushHistory();
     state.players.forEach((p) => {
       p.score = 0;
@@ -527,6 +731,7 @@
   function clearAllPlayers() {
     if (state.players.length === 0) return;
 
+    cancelRankAnimation();
     pushHistory();
     state.players = [];
     state.selectedId = null;
@@ -539,6 +744,7 @@
   function undoLastAction() {
     if (state.history.length === 0) return;
 
+    cancelRankAnimation();
     const prev = state.history.pop();
     state.players = prev.players;
     state.selectedId = prev.selectedId;
@@ -782,6 +988,361 @@
     }
   });
 
+  el.toggleStepRankBtn.addEventListener("click", () => {
+    state.stepRankEnabled = !state.stepRankEnabled;
+    if (!state.stepRankEnabled && rankAnim.movingId) {
+      cancelRankAnimation();
+      renderRankingList({ animateFlip: false });
+    }
+    saveState();
+    renderHeaderControls();
+  });
+
+  // ---------------------------------------------------------------------------
+  // Music Box ("The First Noel" — D Major, 3/4, Web Audio API)
+  // ---------------------------------------------------------------------------
+  const noelMusicBox = (() => {
+    const NOTE_FREQ = {
+      D4: 293.66,
+      E4: 329.63,
+      "F#4": 369.99,
+      G4: 392.0,
+      A4: 440.0,
+      B4: 493.88,
+      "C#5": 554.37,
+      D5: 587.33,
+      E5: 659.25,
+      "F#5": 739.99,
+      G5: 783.99,
+      A5: 880.0,
+      B5: 987.77,
+      "C#6": 1108.73,
+      D6: 1174.66,
+    };
+
+    const BPM = 92;
+    const SEC_PER_BEAT = 60 / BPM;
+    const LOOP_BEATS = 72; // 24 bars in 3/4 time
+
+    function buildVerseHalf(offset) {
+      return [
+        // Bar 1 (D)
+        [offset + 0.0, "D5", 0.92, false],
+        [offset + 0.0, "D4", 0.34, true],
+        [offset + 1.0, "A4", 0.26, true],
+        [offset + 1.5, "E5", 0.8, false],
+        [offset + 2.0, "F#5", 0.85, false],
+        [offset + 2.0, "F#4", 0.25, true],
+        [offset + 2.5, "G5", 0.84, false],
+        // Bar 2 (D/F#)
+        [offset + 3.0, "A5", 0.95, false],
+        [offset + 3.0, "F#4", 0.34, true],
+        [offset + 4.0, "D4", 0.26, true],
+        [offset + 5.0, "B5", 0.82, false],
+        [offset + 5.0, "A4", 0.25, true],
+        [offset + 5.5, "C#6", 0.86, false],
+        // Bar 3 (G - A - G)
+        [offset + 6.0, "D6", 0.96, false],
+        [offset + 6.0, "G4", 0.34, true],
+        [offset + 7.0, "C#6", 0.88, false],
+        [offset + 7.0, "A4", 0.28, true],
+        [offset + 8.0, "B5", 0.86, false],
+        [offset + 8.0, "G4", 0.28, true],
+        // Bar 4 (D)
+        [offset + 9.0, "A5", 0.92, false],
+        [offset + 9.0, "F#4", 0.34, true],
+        [offset + 10.0, "D4", 0.26, true],
+        [offset + 11.0, "B5", 0.82, false],
+        [offset + 11.0, "A4", 0.25, true],
+        [offset + 11.5, "C#6", 0.86, false],
+        // Bar 5 (G - A - Bm)
+        [offset + 12.0, "D6", 0.96, false],
+        [offset + 12.0, "G4", 0.34, true],
+        [offset + 13.0, "C#6", 0.88, false],
+        [offset + 13.0, "A4", 0.28, true],
+        [offset + 14.0, "B5", 0.86, false],
+        [offset + 14.0, "B4", 0.28, true],
+        // Bar 6 (D/F# - G - A)
+        [offset + 15.0, "A5", 0.9, false],
+        [offset + 15.0, "F#4", 0.34, true],
+        [offset + 16.0, "B5", 0.88, false],
+        [offset + 16.0, "G4", 0.28, true],
+        [offset + 17.0, "C#6", 0.9, false],
+        [offset + 17.0, "A4", 0.28, true],
+        // Bar 7 (D - D - A7)
+        [offset + 18.0, "D6", 0.96, false],
+        [offset + 18.0, "D4", 0.34, true],
+        [offset + 19.0, "A5", 0.88, false],
+        [offset + 19.0, "F#4", 0.28, true],
+        [offset + 20.0, "G5", 0.86, false],
+        [offset + 20.0, "E4", 0.28, true],
+        // Bar 8 (D + pickup into next phrase)
+        [offset + 21.0, "F#5", 0.92, false],
+        [offset + 21.0, "D4", 0.34, true],
+        [offset + 22.0, "A4", 0.26, true],
+        [offset + 23.0, "F#5", 0.82, false],
+        [offset + 23.5, "E5", 0.8, false],
+      ];
+    }
+
+    // Complete 24-bar score (Pickup + Verse bars 1–16 + Chorus bars 17–24)
+    const EVENTS = [
+      // Pickup (beat 0.0 - 1.0)
+      [0.0, "F#5", 0.82, false],
+      [0.5, "E5", 0.8, false],
+
+      // Verse Part 1 (Bars 1–8, beats 1.0 - 25.0)
+      ...buildVerseHalf(1.0),
+
+      // Verse Part 2 (Bars 9–16, beats 25.0 - 49.0)
+      ...buildVerseHalf(25.0),
+
+      // Chorus ("Noel, Noel, Noel, Noel, Born is the King of Israel", Bars 17–24, beats 49.0 - 72.0)
+      // Bar 17 (D)
+      [49.0, "D5", 0.96, false],
+      [49.0, "D4", 0.36, true],
+      [50.0, "A4", 0.28, true],
+      [50.5, "E5", 0.82, false],
+      [51.0, "F#5", 0.86, false],
+      [51.0, "F#4", 0.26, true],
+      [51.5, "G5", 0.86, false],
+      // Bar 18 (D/F# -> leap to D6 C#6)
+      [52.0, "A5", 0.98, false],
+      [52.0, "F#4", 0.36, true],
+      [53.0, "D4", 0.28, true],
+      [54.0, "D6", 0.95, false],
+      [54.0, "A4", 0.28, true],
+      [54.5, "C#6", 0.9, false],
+      // Bar 19 (G)
+      [55.0, "B5", 0.96, false],
+      [55.0, "G4", 0.36, true],
+      [56.0, "D5", 0.28, true],
+      [57.0, "B5", 0.9, false],
+      [57.0, "G4", 0.28, true],
+      // Bar 20 (D)
+      [58.0, "A5", 0.96, false],
+      [58.0, "F#4", 0.36, true],
+      [59.0, "D4", 0.28, true],
+      [60.0, "A5", 0.9, false],
+      [60.0, "A4", 0.26, true],
+      // Bar 21 (G - A - Bm)
+      [61.0, "D6", 0.98, false],
+      [61.0, "G4", 0.36, true],
+      [62.0, "C#6", 0.9, false],
+      [62.0, "A4", 0.28, true],
+      [63.0, "B5", 0.88, false],
+      [63.0, "B4", 0.28, true],
+      // Bar 22 (D/F# - G - A)
+      [64.0, "A5", 0.92, false],
+      [64.0, "F#4", 0.34, true],
+      [65.0, "B5", 0.9, false],
+      [65.0, "G4", 0.28, true],
+      [66.0, "C#6", 0.92, false],
+      [66.0, "A4", 0.28, true],
+      // Bar 23 (D - D - A7)
+      [67.0, "D6", 0.98, false],
+      [67.0, "D4", 0.36, true],
+      [68.0, "A5", 0.9, false],
+      [68.0, "F#4", 0.28, true],
+      [69.0, "G5", 0.88, false],
+      [69.0, "E4", 0.28, true],
+      // Bar 24 (D cadence, beats 70.0 - 72.0; beat 3 loops seamlessly to pickup at 0.0)
+      [70.0, "F#5", 0.96, false],
+      [70.0, "D4", 0.36, true],
+      [70.5, "A4", 0.26, true],
+      [71.0, "D5", 0.28, true],
+    ].sort((a, b) => a[0] - b[0]);
+
+    let ctx = null;
+    let masterGain = null;
+    let dryBus = null;
+    let echoInput = null;
+    let schedulerId = null;
+    let isRunning = false;
+    let loopStartTime = 0;
+    let nextEventIdx = 0;
+
+    function ensureAudioContext() {
+      if (ctx) return true;
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (!AudioCtx) return false;
+
+      ctx = new AudioCtx();
+
+      masterGain = ctx.createGain();
+      masterGain.gain.setValueAtTime(0.0001, ctx.currentTime);
+      masterGain.connect(ctx.destination);
+
+      // Gentle warmth filter for steel-comb tines
+      dryBus = ctx.createBiquadFilter();
+      dryBus.type = "lowpass";
+      dryBus.frequency.setValueAtTime(4800, ctx.currentTime);
+      dryBus.Q.setValueAtTime(0.6, ctx.currentTime);
+      dryBus.connect(masterGain);
+
+      // Subtle wooden music-box resonance chamber
+      echoInput = ctx.createDelay(0.5);
+      echoInput.delayTime.setValueAtTime(0.19, ctx.currentTime);
+
+      const echoFilter = ctx.createBiquadFilter();
+      echoFilter.type = "lowpass";
+      echoFilter.frequency.setValueAtTime(2400, ctx.currentTime);
+
+      const echoFeedback = ctx.createGain();
+      echoFeedback.gain.setValueAtTime(0.18, ctx.currentTime);
+
+      const echoWet = ctx.createGain();
+      echoWet.gain.setValueAtTime(0.22, ctx.currentTime);
+
+      echoInput.connect(echoFilter);
+      echoFilter.connect(echoFeedback);
+      echoFeedback.connect(echoInput);
+      echoFilter.connect(echoWet);
+      echoWet.connect(masterGain);
+
+      return true;
+    }
+
+    function pluckTine(freq, startTime, velocity, isAccomp) {
+      if (!ctx || !dryBus || !echoInput) return;
+
+      const decay = isAccomp ? 2.1 : Math.max(1.45, 2.35 - (freq - 500) / 1400);
+      const baseGain = velocity * 0.24;
+
+      // 1. Warm pure fundamental
+      const osc1 = ctx.createOscillator();
+      const gain1 = ctx.createGain();
+      osc1.type = "sine";
+      osc1.frequency.setValueAtTime(freq, startTime);
+      gain1.gain.setValueAtTime(0.0001, startTime);
+      gain1.gain.linearRampToValueAtTime(baseGain, startTime + 0.005);
+      gain1.gain.exponentialRampToValueAtTime(0.0008, startTime + decay);
+      osc1.connect(gain1);
+      gain1.connect(dryBus);
+      gain1.connect(echoInput);
+      osc1.start(startTime);
+      osc1.stop(startTime + decay + 0.04);
+
+      // 2. Bell-like 2nd harmonic
+      const osc2 = ctx.createOscillator();
+      const gain2 = ctx.createGain();
+      osc2.type = "sine";
+      osc2.frequency.setValueAtTime(freq * 2, startTime);
+      gain2.gain.setValueAtTime(0.0001, startTime);
+      gain2.gain.linearRampToValueAtTime(baseGain * 0.17, startTime + 0.004);
+      gain2.gain.exponentialRampToValueAtTime(0.0005, startTime + decay * 0.42);
+      osc2.connect(gain2);
+      gain2.connect(dryBus);
+      osc2.start(startTime);
+      osc2.stop(startTime + decay * 0.45 + 0.04);
+
+      // 3. Delicate metallic tine pluck ping
+      const osc3 = ctx.createOscillator();
+      const gain3 = ctx.createGain();
+      osc3.type = "sine";
+      osc3.frequency.setValueAtTime(freq * 4.02, startTime);
+      gain3.gain.setValueAtTime(0.0001, startTime);
+      gain3.gain.linearRampToValueAtTime(baseGain * 0.045, startTime + 0.002);
+      gain3.gain.exponentialRampToValueAtTime(0.0004, startTime + 0.09);
+      osc3.connect(gain3);
+      gain3.connect(dryBus);
+      osc3.start(startTime);
+      osc3.stop(startTime + 0.11);
+    }
+
+    function scheduleAhead() {
+      if (!isRunning || !ctx) return;
+      const horizon = ctx.currentTime + 0.16;
+
+      while (true) {
+        const evt = EVENTS[nextEventIdx];
+        const noteTime = loopStartTime + evt[0] * SEC_PER_BEAT;
+        if (noteTime > horizon) break;
+
+        if (noteTime >= ctx.currentTime - 0.05) {
+          const freq = NOTE_FREQ[evt[1]];
+          if (freq) {
+            pluckTine(freq, Math.max(ctx.currentTime, noteTime), evt[2], evt[3]);
+          }
+        }
+
+        nextEventIdx += 1;
+        if (nextEventIdx >= EVENTS.length) {
+          nextEventIdx = 0;
+          loopStartTime += LOOP_BEATS * SEC_PER_BEAT;
+        }
+      }
+    }
+
+    function setVolume(vol) {
+      if (!ctx || !masterGain || !isRunning) return;
+      const clamped = Math.max(0.05, Math.min(1, vol));
+      masterGain.gain.cancelScheduledValues(ctx.currentTime);
+      masterGain.gain.setTargetAtTime(clamped, ctx.currentTime, 0.03);
+    }
+
+    function start(volume) {
+      if (!ensureAudioContext()) return false;
+      if (ctx.state === "suspended") {
+        ctx.resume().catch(() => {});
+      }
+
+      isRunning = true;
+      nextEventIdx = 0;
+      loopStartTime = ctx.currentTime + 0.08;
+
+      const clamped = Math.max(0.05, Math.min(1, volume));
+      masterGain.gain.cancelScheduledValues(ctx.currentTime);
+      masterGain.gain.setValueAtTime(
+        Math.max(0.0001, masterGain.gain.value),
+        ctx.currentTime
+      );
+      masterGain.gain.linearRampToValueAtTime(clamped, ctx.currentTime + 0.08);
+
+      clearInterval(schedulerId);
+      scheduleAhead();
+      schedulerId = setInterval(scheduleAhead, 25);
+      return true;
+    }
+
+    function stop() {
+      isRunning = false;
+      clearInterval(schedulerId);
+      schedulerId = null;
+
+      if (ctx && masterGain) {
+        const now = ctx.currentTime;
+        masterGain.gain.cancelScheduledValues(now);
+        masterGain.gain.setValueAtTime(Math.max(0.0001, masterGain.gain.value), now);
+        masterGain.gain.linearRampToValueAtTime(0.0001, now + 0.14);
+      }
+    }
+
+    return { start, stop, setVolume };
+  })();
+
+  el.toggleMusicBtn.addEventListener("click", () => {
+    if (state.musicPlaying) {
+      noelMusicBox.stop();
+      state.musicPlaying = false;
+    } else {
+      const started = noelMusicBox.start(state.musicVolume);
+      state.musicPlaying = Boolean(started);
+      if (!started) {
+        setFeedback("이 브라우저에서는 오르골 오디오를 지원하지 않습니다.");
+      }
+    }
+    renderHeaderControls();
+  });
+
+  el.musicVolumeInput.addEventListener("input", () => {
+    const val = Number(el.musicVolumeInput.value);
+    if (!Number.isFinite(val)) return;
+    state.musicVolume = Math.max(0.05, Math.min(1, val / 100));
+    noelMusicBox.setVolume(state.musicVolume);
+    saveState();
+  });
+
   // ---------------------------------------------------------------------------
   // Init
   // ---------------------------------------------------------------------------
@@ -791,3 +1352,4 @@
     snow.start();
   }
 })();
+

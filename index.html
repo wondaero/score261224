@@ -58,6 +58,38 @@
       </div>
 
       <div class="header-actions">
+        <div class="music-control-group">
+          <button type="button" id="toggle-music-btn" class="btn btn-ghost btn-sm" aria-pressed="false" title="오르골 배경음 (The First Noel)">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M9 18V5l12-2v13" />
+              <circle cx="6" cy="18" r="3" />
+              <circle cx="18" cy="16" r="3" />
+            </svg>
+            <span id="music-btn-label">노엘 오르골 꺼짐</span>
+          </button>
+          <label id="music-volume-wrap" class="volume-pill" hidden>
+            <span class="sr-only">오르골 볼륨</span>
+            <input
+              id="music-volume-input"
+              class="volume-slider"
+              type="range"
+              min="5"
+              max="100"
+              step="5"
+              value="35"
+              aria-label="오르골 음량"
+            />
+          </label>
+        </div>
+
+        <button type="button" id="toggle-step-rank-btn" class="btn btn-ghost btn-sm is-active" aria-pressed="true" title="점수 반영 시 순위가 한 칸씩 올라가거나 내려갑니다">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M12 19V5" />
+            <path d="M6 11l6-6 6 6" />
+          </svg>
+          <span id="step-rank-btn-label">한 칸씩 이동 켜짐</span>
+        </button>
+
         <button type="button" id="toggle-snow-btn" class="btn btn-ghost btn-sm is-active" aria-pressed="true">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M12 2v20M2 12h20M4.93 4.93l14.14 14.14M19.07 4.93L4.93 19.07" />
