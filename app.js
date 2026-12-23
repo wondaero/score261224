@@ -16,7 +16,7 @@
     snowEnabled: !REDUCED_MOTION,
     stepRankEnabled: !REDUCED_MOTION,
     musicPlaying: false,
-    musicVolume: 0.25,
+    musicVolume: 0.2,
     history: [],
     lastActivity: null,
   };
@@ -1002,27 +1002,27 @@
   // Music Box ("The First Noel" — High-Register Mechanical Music Box, Web Audio)
   // ---------------------------------------------------------------------------
   const noelMusicBox = (() => {
-    // Shifted +1 octave + 5 semitones (G major, G5–G7: 784–3136 Hz) — classic mini music-box sparkle
-    const PITCH_MULTIPLIER = 2 * Math.pow(2, 5 / 12);
+    // Restored to D major (+1 octave, D5–D7: 587–2349 Hz) for warm, gentle high-register music box tone
+    const OCTAVE_SHIFT = 2;
     const NOTE_FREQ = {
-      D4: 293.66 * PITCH_MULTIPLIER,
-      E4: 329.63 * PITCH_MULTIPLIER,
-      "F#4": 369.99 * PITCH_MULTIPLIER,
-      G4: 392.0 * PITCH_MULTIPLIER,
-      A4: 440.0 * PITCH_MULTIPLIER,
-      B4: 493.88 * PITCH_MULTIPLIER,
-      "C#5": 554.37 * PITCH_MULTIPLIER,
-      D5: 587.33 * PITCH_MULTIPLIER,
-      E5: 659.25 * PITCH_MULTIPLIER,
-      "F#5": 739.99 * PITCH_MULTIPLIER,
-      G5: 783.99 * PITCH_MULTIPLIER,
-      A5: 880.0 * PITCH_MULTIPLIER,
-      B5: 987.77 * PITCH_MULTIPLIER,
-      "C#6": 1108.73 * PITCH_MULTIPLIER,
-      D6: 1174.66 * PITCH_MULTIPLIER,
+      D4: 293.66 * OCTAVE_SHIFT,
+      E4: 329.63 * OCTAVE_SHIFT,
+      "F#4": 369.99 * OCTAVE_SHIFT,
+      G4: 392.0 * OCTAVE_SHIFT,
+      A4: 440.0 * OCTAVE_SHIFT,
+      B4: 493.88 * OCTAVE_SHIFT,
+      "C#5": 554.37 * OCTAVE_SHIFT,
+      D5: 587.33 * OCTAVE_SHIFT,
+      E5: 659.25 * OCTAVE_SHIFT,
+      "F#5": 739.99 * OCTAVE_SHIFT,
+      G5: 783.99 * OCTAVE_SHIFT,
+      A5: 880.0 * OCTAVE_SHIFT,
+      B5: 987.77 * OCTAVE_SHIFT,
+      "C#6": 1108.73 * OCTAVE_SHIFT,
+      D6: 1174.66 * OCTAVE_SHIFT,
     };
 
-    const BPM = 84;
+    const BPM = 82;
     const SEC_PER_BEAT = 60 / BPM;
     const LOOP_BEATS = 72; // 24 bars in 3/4 time
 
@@ -1207,35 +1207,35 @@
       masterGain.gain.setValueAtTime(0.0001, ctx.currentTime);
       masterGain.connect(ctx.destination);
 
-      // Gentle high-shelf (-2.5dB) + smooth lowpass so G6–G7 sparkles clearly yet softly
+      // Warm high-shelf softening + velvety lowpass for a gentle, unobtrusive ambient glow
       const highShelf = ctx.createBiquadFilter();
       highShelf.type = "highshelf";
-      highShelf.frequency.setValueAtTime(3400, ctx.currentTime);
-      highShelf.gain.setValueAtTime(-2.5, ctx.currentTime);
+      highShelf.frequency.setValueAtTime(2400, ctx.currentTime);
+      highShelf.gain.setValueAtTime(-8.0, ctx.currentTime);
 
       const gentleLowpass = ctx.createBiquadFilter();
       gentleLowpass.type = "lowpass";
-      gentleLowpass.frequency.setValueAtTime(8400, ctx.currentTime);
+      gentleLowpass.frequency.setValueAtTime(5400, ctx.currentTime);
       gentleLowpass.Q.setValueAtTime(0.5, ctx.currentTime);
 
       highShelf.connect(gentleLowpass);
       gentleLowpass.connect(masterGain);
 
-      // Dry path
+      // Dry path (slightly pulled back so the wooden chamber reverb wraps each note softly)
       toneInput = ctx.createGain();
-      toneInput.gain.setValueAtTime(0.8, ctx.currentTime);
+      toneInput.gain.setValueAtTime(0.72, ctx.currentTime);
       toneInput.connect(highShelf);
 
-      // Warm wooden music-box resonance chamber (stereo Convolver)
+      // Warm wooden music-box resonance chamber (lush stereo Convolver)
       reverbSend = ctx.createGain();
-      reverbSend.gain.setValueAtTime(0.38, ctx.currentTime);
+      reverbSend.gain.setValueAtTime(0.46, ctx.currentTime);
 
       const convolver = ctx.createConvolver();
-      convolver.buffer = createWoodReverbBuffer(ctx, 1.7);
+      convolver.buffer = createWoodReverbBuffer(ctx, 1.95);
 
       const reverbWarmth = ctx.createBiquadFilter();
       reverbWarmth.type = "lowpass";
-      reverbWarmth.frequency.setValueAtTime(3800, ctx.currentTime);
+      reverbWarmth.frequency.setValueAtTime(2700, ctx.currentTime);
 
       reverbSend.connect(convolver);
       convolver.connect(reverbWarmth);
@@ -1250,27 +1250,27 @@
       const nyquist = ctx.sampleRate * 0.45;
       // Shorter natural ring on higher steel comb teeth, longer on lower accompaniment teeth
       const decay = isAccomp
-        ? 2.2
-        : Math.max(1.25, 2.15 - (freq - 1500) / 2400);
-      // Smooth equal-loudness attenuation across 1.8–3.2kHz so high notes stay soothing
-      const highAtten = freq > 1800 ? Math.max(0.66, 1 - (freq - 1800) / 4000) : 1;
-      const baseGain = velocity * 0.16 * highAtten;
+        ? 2.45
+        : Math.max(1.45, 2.4 - (freq - 1100) / 1800);
+      // Gentle gain curve compensating for upper-mid ear sensitivity so notes stay serene
+      const highAtten = freq > 1500 ? Math.max(0.68, 1 - (freq - 1500) / 3400) : 1;
+      const baseGain = velocity * 0.135 * highAtten;
 
-      // 1. Crystal-pure steel tine fundamental
+      // 1. Crystal-pure steel tine fundamental (soft 6ms attack for mellow onset)
       const osc1 = ctx.createOscillator();
       const gain1 = ctx.createGain();
       osc1.type = "sine";
       osc1.frequency.setValueAtTime(freq, startTime);
       gain1.gain.setValueAtTime(0.0001, startTime);
-      gain1.gain.linearRampToValueAtTime(baseGain, startTime + 0.0035);
-      gain1.gain.exponentialRampToValueAtTime(0.0005, startTime + decay);
+      gain1.gain.linearRampToValueAtTime(baseGain, startTime + 0.006);
+      gain1.gain.exponentialRampToValueAtTime(0.0004, startTime + decay);
       osc1.connect(gain1);
       gain1.connect(toneInput);
       gain1.connect(reverbSend);
       osc1.start(startTime);
       osc1.stop(startTime + decay + 0.04);
 
-      // 2. Cantilevered steel-beam 2nd bending mode (~6.27f) — signature music box metallic "tink"
+      // 2. Subtle cantilevered steel-beam overtone (~6.27f)
       const tineModeFreq = freq * 6.27;
       if (tineModeFreq < nyquist) {
         const oscMode = ctx.createOscillator();
@@ -1278,12 +1278,12 @@
         oscMode.type = "sine";
         oscMode.frequency.setValueAtTime(tineModeFreq, startTime);
         gainMode.gain.setValueAtTime(0.0001, startTime);
-        gainMode.gain.linearRampToValueAtTime(baseGain * 0.055, startTime + 0.0015);
-        gainMode.gain.exponentialRampToValueAtTime(0.0002, startTime + 0.048);
+        gainMode.gain.linearRampToValueAtTime(baseGain * 0.032, startTime + 0.002);
+        gainMode.gain.exponentialRampToValueAtTime(0.0002, startTime + 0.04);
         oscMode.connect(gainMode);
         gainMode.connect(toneInput);
         oscMode.start(startTime);
-        oscMode.stop(startTime + 0.06);
+        oscMode.stop(startTime + 0.05);
       }
 
       // 3. Whisper-soft 2nd harmonic warmth
@@ -1293,24 +1293,24 @@
         osc2.type = "sine";
         osc2.frequency.setValueAtTime(freq * 2, startTime);
         gain2.gain.setValueAtTime(0.0001, startTime);
-        gain2.gain.linearRampToValueAtTime(baseGain * 0.06, startTime + 0.003);
-        gain2.gain.exponentialRampToValueAtTime(0.0003, startTime + 0.28);
+        gain2.gain.linearRampToValueAtTime(baseGain * 0.045, startTime + 0.004);
+        gain2.gain.exponentialRampToValueAtTime(0.0002, startTime + 0.26);
         osc2.connect(gain2);
         gain2.connect(toneInput);
         osc2.start(startTime);
-        osc2.stop(startTime + 0.32);
+        osc2.stop(startTime + 0.3);
       }
 
-      // 4. Delicate mechanical brass-pin pluck click (~6ms bandpassed impulse)
+      // 4. Barely-there mechanical brass-pin pluck touch
       if (pinNoiseBuffer) {
         const noise = ctx.createBufferSource();
         noise.buffer = pinNoiseBuffer;
         const bp = ctx.createBiquadFilter();
         bp.type = "bandpass";
-        bp.frequency.setValueAtTime(Math.min(4400, freq * 2.2), startTime);
-        bp.Q.setValueAtTime(2.2, startTime);
+        bp.frequency.setValueAtTime(Math.min(3600, freq * 1.9), startTime);
+        bp.Q.setValueAtTime(2.0, startTime);
         const ng = ctx.createGain();
-        ng.gain.setValueAtTime(baseGain * 0.11, startTime);
+        ng.gain.setValueAtTime(baseGain * 0.065, startTime);
         noise.connect(bp);
         bp.connect(ng);
         ng.connect(toneInput);
