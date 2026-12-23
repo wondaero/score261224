@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>크리스마스 스코어보드 — 실시간 점수 &amp; 랭킹</title>
+  <meta name="description" content="참가자 등록, 프리셋 및 커스텀 점수 부여, 동점 이름순 정렬이 포함된 크리스마스 테마 실시간 랭킹 스코어보드입니다." />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23b5302e'/%3E%3Cpath d='M16 4l1.6 3.5 3.8.5-2.8 2.6.7 3.7L16 12.5l-3.3 1.8.7-3.7L10.6 8l3.8-.5L16 4z' fill='%23f5d896'/%3E%3Cpath d='M16 11l6 7.5h-3.4l5.4 6.5H8l5.4-6.5H10L16 11z' fill='%23f7f3e8'/%3E%3Crect x='14.5' y='25' width='3' height='3' rx='0.6' fill='%23e6c173'/%3E%3C/svg%3E" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,600;0,9..144,700;1,9..144,600&family=Noto+Sans+KR:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <canvas id="snow-canvas" aria-hidden="true"></canvas>
+
+  <!-- Subtle Christmas Fairy Lights String -->
+  <div class="fairy-lights" aria-hidden="true">
+    <svg viewBox="0 0 1200 28" preserveAspectRatio="none" xmlns="http://www.w3.org/2000/svg">
+      <path d="M0,4 Q150,22 300,6 T600,6 T900,6 T1200,4" fill="none" stroke="rgba(230,193,115,0.28)" stroke-width="1.4" />
+      <g>
+        <circle class="fairy-bulb" cx="75" cy="11" r="3.4" fill="#f5d896" />
+        <circle class="fairy-bulb" cx="150" cy="14" r="3.4" fill="#e05a54" />
+        <circle class="fairy-bulb" cx="225" cy="11" r="3.4" fill="#63c798" />
+        <circle class="fairy-bulb" cx="300" cy="7" r="3.4" fill="#f5d896" />
+        <circle class="fairy-bulb" cx="375" cy="12" r="3.4" fill="#e05a54" />
+        <circle class="fairy-bulb" cx="450" cy="15" r="3.4" fill="#f5d896" />
+        <circle class="fairy-bulb" cx="525" cy="12" r="3.4" fill="#63c798" />
+        <circle class="fairy-bulb" cx="600" cy="7" r="3.4" fill="#e05a54" />
+        <circle class="fairy-bulb" cx="675" cy="12" r="3.4" fill="#f5d896" />
+        <circle class="fairy-bulb" cx="750" cy="15" r="3.4" fill="#63c798" />
+        <circle class="fairy-bulb" cx="825" cy="12" r="3.4" fill="#e05a54" />
+        <circle class="fairy-bulb" cx="900" cy="7" r="3.4" fill="#f5d896" />
+        <circle class="fairy-bulb" cx="975" cy="12" r="3.4" fill="#63c798" />
+        <circle class="fairy-bulb" cx="1050" cy="15" r="3.4" fill="#e05a54" />
+        <circle class="fairy-bulb" cx="1125" cy="11" r="3.4" fill="#f5d896" />
+      </g>
+    </svg>
+  </div>
+
+  <div class="app-shell">
+    <header class="app-header">
+      <div class="brand">
+        <div class="brand-emblem" aria-hidden="true">
+          <svg width="26" height="26" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <path d="M12 2.2L13.5 5.4L17 5.8L14.4 8.2L15.1 11.6L12 9.9L8.9 11.6L9.6 8.2L7 5.8L10.5 5.4L12 2.2Z" fill="#f5d896" />
+            <path d="M12 8.5L16.5 14.5H13.8L18 19.5H6L10.2 14.5H7.5L12 8.5Z" fill="#f7f3e8" opacity="0.94" />
+            <rect x="10.8" y="19.5" width="2.4" height="2.4" rx="0.6" fill="#e6c173" />
+          </svg>
+        </div>
+        <div>
+          <h1 class="brand-title">
+            크리스마스 스코어보드
+            <span class="brand-title-en">Holiday Ranking</span>
+          </h1>
+          <p class="brand-subtitle">점수를 부여하면 실시간으로 순위가 반영됩니다 · 브라우저 자동 저장</p>
+        </div>
+      </div>
+
+      <div class="header-actions">
+        <button type="button" id="toggle-snow-btn" class="btn btn-ghost btn-sm is-active" aria-pressed="true">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M12 2v20M2 12h20M4.93 4.93l14.14 14.14M19.07 4.93L4.93 19.07" />
+          </svg>
+          <span id="snow-btn-label">눈 효과 켜짐</span>
+        </button>
+        <button type="button" id="reset-scores-btn" class="btn btn-ghost btn-sm" disabled>
+          점수 초기화
+        </button>
+        <button type="button" id="clear-all-btn" class="btn btn-danger-soft btn-sm" disabled>
+          전체 삭제
+        </button>
+      </div>
+    </header>
+
+    <main class="workspace">
+      <!-- Left Column: Add Participant + Score Controls -->
+      <div class="control-column">
+        <section class="panel" aria-labelledby="add-section-title">
+          <div class="panel-header">
+            <h2 id="add-section-title" class="panel-title">
+              <span class="panel-title-dot" aria-hidden="true"></span>
+              참가자 등록
+            </h2>
+          </div>
+
+          <form id="add-player-form" class="add-form" novalidate>
+            <input
+              id="player-name-input"
+              class="text-input"
+              type="text"
+              placeholder="이름 입력 (0점으로 시작)"
+              maxlength="24"
+              autocomplete="off"
+              aria-label="참가자 이름"
+            />
+            <button type="submit" id="add-player-btn" class="btn btn-gold">등록</button>
+          </form>
+          <p id="add-feedback" class="form-feedback" role="status" aria-live="polite"></p>
+        </section>
+
+        <section class="panel" aria-labelledby="score-section-title">
+          <div class="panel-header">
+            <h2 id="score-section-title" class="panel-title">
+              <span class="panel-title-dot" aria-hidden="true"></span>
+              점수 부여
+            </h2>
+            <button type="button" id="toggle-preset-editor-btn" class="btn btn-ghost btn-sm" aria-expanded="false" aria-controls="preset-editor">
+              프리셋 편집
+            </button>
+          </div>
+
+          <div id="target-box" class="target-box">
+            <div class="target-meta">
+              <span class="target-label">선택된 참가자</span>
+              <div id="target-name" class="target-empty">랭킹에서 참가자를 선택하세요</div>
+            </div>
+            <div class="target-score-wrap" id="target-score-wrap" hidden>
+              <span id="target-score" class="target-score">0</span>
+              <span class="target-unit">점</span>
+            </div>
+          </div>
+
+          <div id="preset-grid" class="preset-grid" role="group" aria-label="점수 프리셋 버튼"></div>
+
+          <form id="custom-score-form" class="custom-score-form" novalidate>
+            <div class="custom-input-wrap">
+              <input
+                id="custom-score-input"
+                class="text-input custom-score-input"
+                type="number"
+                step="1"
+                placeholder="커스텀 점수 (예: 15, -3)"
+                aria-label="커스텀 점수 입력"
+                disabled
+              />
+            </div>
+            <button type="submit" id="custom-score-btn" class="btn btn-gold" disabled>적용</button>
+          </form>
+          <p class="custom-hint">양수(+) 또는 음수(-) 정수 입력 후 Enter로 바로 반영</p>
+
+          <!-- Collapsible Preset Editor -->
+          <div id="preset-editor" class="preset-editor" hidden>
+            <p class="preset-editor-title">프리셋 버튼 6개 값을 자유롭게 변경할 수 있습니다.</p>
+            <div id="preset-editor-grid" class="preset-editor-grid"></div>
+            <div class="preset-editor-actions">
+              <button type="button" id="reset-presets-btn" class="btn btn-ghost btn-sm">기본값 복원</button>
+              <button type="button" id="save-presets-btn" class="btn btn-gold btn-sm">프리셋 저장</button>
+            </div>
+          </div>
+        </section>
+
+        <!-- Recent Action + Undo Strip -->
+        <div class="activity-bar" aria-live="polite">
+          <span id="activity-text" class="activity-text">최근 기록이 없습니다.</span>
+          <button type="button" id="undo-btn" class="btn btn-ghost btn-sm" disabled>
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M3 7v6h6" />
+              <path d="M21 17a9 9 0 0 0-9-9 9 9 0 0 0-6 2.3L3 13" />
+            </svg>
+            되돌리기
+          </button>
+        </div>
+      </div>
+
+      <!-- Right Column: Live Ranking Board -->
+      <section class="panel ranking-panel" aria-labelledby="ranking-section-title">
+        <div class="panel-header">
+          <h2 id="ranking-section-title" class="panel-title">
+            <span class="panel-title-dot" aria-hidden="true"></span>
+            실시간 랭킹
+          </h2>
+          <div class="ranking-summary">
+            <span class="summary-chip" id="player-count-chip">참가자 0명</span>
+          </div>
+        </div>
+
+        <div id="empty-state" class="empty-state">
+          <div class="empty-state-icon" aria-hidden="true">
+            <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
+            </svg>
+          </div>
+          <h3>아직 등록된 참가자가 없습니다</h3>
+          <p>왼쪽에서 이름을 입력하고 등록하면 0점으로 바로 랭킹에 올라갑니다.</p>
+        </div>
+
+        <ol id="ranking-list" class="ranking-list" aria-label="참가자 순위 목록"></ol>
+
+        <footer class="ranking-footer">
+          <span>정렬 기준: 점수 높은 순 · 동점은 이름순(가나다)</span>
+          <span>참가자를 클릭해 점수를 부여하세요</span>
+        </footer>
+      </section>
+    </main>
+  </div>
+
+  <!-- Accessible Native Confirmation Dialog -->
+  <dialog id="confirm-dialog" class="confirm-dialog" aria-labelledby="dialog-title" aria-describedby="dialog-desc">
+    <div class="dialog-body">
+      <h3 id="dialog-title" class="dialog-title">확인</h3>
+      <p id="dialog-desc" class="dialog-desc"></p>
+    </div>
+    <div class="dialog-actions">
+      <button type="button" id="dialog-cancel-btn" class="btn btn-ghost btn-sm">취소</button>
+      <button type="button" id="dialog-confirm-btn" class="btn btn-danger-soft btn-sm">확인</button>
+    </div>
+  </dialog>
+
+  <script defer src="./app.js"></script>
+</body>
+</html>
