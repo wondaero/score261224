@@ -85,8 +85,14 @@ body {
     linear-gradient(180deg, #0b1c17 0%, #0f241e 50%, #091713 100%);
   background-attachment: fixed;
   line-height: 1.5;
+  word-break: keep-all;
+  overflow-wrap: break-word;
   -webkit-font-smoothing: antialiased;
   overflow-x: hidden;
+}
+
+.nowrap {
+  white-space: nowrap;
 }
 
 /* Subtle paper-grain atmosphere for tactile warmth */

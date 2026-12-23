@@ -1002,24 +1002,24 @@
   // Music Box ("The First Noel" — High-Register Mechanical Music Box, Web Audio)
   // ---------------------------------------------------------------------------
   const noelMusicBox = (() => {
-    // Base frequencies shifted +1 octave into authentic steel-comb music box range (D5–D7)
-    const OCTAVE_SHIFT = 2;
+    // Shifted +1 octave + 5 semitones (G major, G5–G7: 784–3136 Hz) — classic mini music-box sparkle
+    const PITCH_MULTIPLIER = 2 * Math.pow(2, 5 / 12);
     const NOTE_FREQ = {
-      D4: 293.66 * OCTAVE_SHIFT,
-      E4: 329.63 * OCTAVE_SHIFT,
-      "F#4": 369.99 * OCTAVE_SHIFT,
-      G4: 392.0 * OCTAVE_SHIFT,
-      A4: 440.0 * OCTAVE_SHIFT,
-      B4: 493.88 * OCTAVE_SHIFT,
-      "C#5": 554.37 * OCTAVE_SHIFT,
-      D5: 587.33 * OCTAVE_SHIFT,
-      E5: 659.25 * OCTAVE_SHIFT,
-      "F#5": 739.99 * OCTAVE_SHIFT,
-      G5: 783.99 * OCTAVE_SHIFT,
-      A5: 880.0 * OCTAVE_SHIFT,
-      B5: 987.77 * OCTAVE_SHIFT,
-      "C#6": 1108.73 * OCTAVE_SHIFT,
-      D6: 1174.66 * OCTAVE_SHIFT,
+      D4: 293.66 * PITCH_MULTIPLIER,
+      E4: 329.63 * PITCH_MULTIPLIER,
+      "F#4": 369.99 * PITCH_MULTIPLIER,
+      G4: 392.0 * PITCH_MULTIPLIER,
+      A4: 440.0 * PITCH_MULTIPLIER,
+      B4: 493.88 * PITCH_MULTIPLIER,
+      "C#5": 554.37 * PITCH_MULTIPLIER,
+      D5: 587.33 * PITCH_MULTIPLIER,
+      E5: 659.25 * PITCH_MULTIPLIER,
+      "F#5": 739.99 * PITCH_MULTIPLIER,
+      G5: 783.99 * PITCH_MULTIPLIER,
+      A5: 880.0 * PITCH_MULTIPLIER,
+      B5: 987.77 * PITCH_MULTIPLIER,
+      "C#6": 1108.73 * PITCH_MULTIPLIER,
+      D6: 1174.66 * PITCH_MULTIPLIER,
     };
 
     const BPM = 84;
@@ -1207,15 +1207,15 @@
       masterGain.gain.setValueAtTime(0.0001, ctx.currentTime);
       masterGain.connect(ctx.destination);
 
-      // High-shelf softening + gentle lowpass so D6–D7 sparkles delicately without ear fatigue
+      // Gentle high-shelf (-2.5dB) + smooth lowpass so G6–G7 sparkles clearly yet softly
       const highShelf = ctx.createBiquadFilter();
       highShelf.type = "highshelf";
-      highShelf.frequency.setValueAtTime(2800, ctx.currentTime);
-      highShelf.gain.setValueAtTime(-6.5, ctx.currentTime);
+      highShelf.frequency.setValueAtTime(3400, ctx.currentTime);
+      highShelf.gain.setValueAtTime(-2.5, ctx.currentTime);
 
       const gentleLowpass = ctx.createBiquadFilter();
       gentleLowpass.type = "lowpass";
-      gentleLowpass.frequency.setValueAtTime(6800, ctx.currentTime);
+      gentleLowpass.frequency.setValueAtTime(8400, ctx.currentTime);
       gentleLowpass.Q.setValueAtTime(0.5, ctx.currentTime);
 
       highShelf.connect(gentleLowpass);
@@ -1235,7 +1235,7 @@
 
       const reverbWarmth = ctx.createBiquadFilter();
       reverbWarmth.type = "lowpass";
-      reverbWarmth.frequency.setValueAtTime(3100, ctx.currentTime);
+      reverbWarmth.frequency.setValueAtTime(3800, ctx.currentTime);
 
       reverbSend.connect(convolver);
       convolver.connect(reverbWarmth);
@@ -1250,11 +1250,11 @@
       const nyquist = ctx.sampleRate * 0.45;
       // Shorter natural ring on higher steel comb teeth, longer on lower accompaniment teeth
       const decay = isAccomp
-        ? 2.35
-        : Math.max(1.35, 2.3 - (freq - 1100) / 1800);
-      // Gentle gain curve compensating for equal-loudness sensitivity around 1.5–2.5kHz
-      const highAtten = freq > 1600 ? Math.max(0.72, 1 - (freq - 1600) / 3600) : 1;
-      const baseGain = velocity * 0.165 * highAtten;
+        ? 2.2
+        : Math.max(1.25, 2.15 - (freq - 1500) / 2400);
+      // Smooth equal-loudness attenuation across 1.8–3.2kHz so high notes stay soothing
+      const highAtten = freq > 1800 ? Math.max(0.66, 1 - (freq - 1800) / 4000) : 1;
+      const baseGain = velocity * 0.16 * highAtten;
 
       // 1. Crystal-pure steel tine fundamental
       const osc1 = ctx.createOscillator();
