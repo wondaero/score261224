@@ -17,6 +17,8 @@
     stepRankEnabled: !REDUCED_MOTION,
     musicPlaying: false,
     musicVolume: 0.2,
+    prevRanks: {},
+    lastScoredId: null,
     history: [],
     lastActivity: null,
   };
@@ -120,6 +122,8 @@
         snowEnabled: state.snowEnabled,
         stepRankEnabled: state.stepRankEnabled,
         musicVolume: state.musicVolume,
+        prevRanks: state.prevRanks,
+        lastScoredId: state.lastScoredId,
       };
       localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
     } catch {
@@ -175,6 +179,24 @@
       ) {
         state.musicVolume = parsed.musicVolume;
       }
+
+      if (parsed.prevRanks && typeof parsed.prevRanks === "object") {
+        const validIds = new Set(state.players.map((p) => p.id));
+        const restored = {};
+        for (const [id, rank] of Object.entries(parsed.prevRanks)) {
+          if (validIds.has(id) && Number.isInteger(rank) && rank >= 1) {
+            restored[id] = rank;
+          }
+        }
+        state.prevRanks = restored;
+      }
+
+      if (
+        typeof parsed.lastScoredId === "string" &&
+        state.players.some((p) => p.id === parsed.lastScoredId)
+      ) {
+        state.lastScoredId = parsed.lastScoredId;
+      }
     } catch {
       // Ignore malformed storage data
     }
@@ -184,6 +206,8 @@
     state.history.push({
       players: state.players.map((p) => ({ ...p })),
       selectedId: state.selectedId,
+      prevRanks: { ...state.prevRanks },
+      lastScoredId: state.lastScoredId,
       lastActivity: state.lastActivity,
     });
     if (state.history.length > MAX_HISTORY) {
@@ -412,11 +436,25 @@
           ? `<svg class="rank-star" viewBox="0 0 24 24" fill="#f5d896" aria-hidden="true"><path d="M12 2l2.7 5.8 6.3.8-4.6 4.4 1.2 6.3L12 16.2l-5.6 3.1 1.2-6.3L3 8.6l6.3-.8L12 2z"/></svg>`
           : "";
 
+      const isTransitFrame = Array.isArray(overrideOrderIds);
       const tieBadge = player.isTied ? `<span class="tie-tag">공동</span>` : "";
       const moveBadge =
-        player.id === movingPlayerId && moveDirection !== 0
+        isTransitFrame && player.id === movingPlayerId && moveDirection !== 0
           ? `<span class="rank-move-tag ${moveDirection < 0 ? "is-up" : "is-down"}">${moveDirection < 0 ? "▲" : "▼"}</span>`
           : "";
+
+      let rankShiftBadge = "";
+      if (!isTransitFrame) {
+        const prevRank = state.prevRanks[player.id];
+        if (Number.isInteger(prevRank) && prevRank !== player.rank) {
+          const diff = prevRank - player.rank;
+          rankShiftBadge =
+            diff > 0
+              ? `<span class="rank-shift is-up" aria-label="${diff}단계 상승">▲${diff}</span>`
+              : `<span class="rank-shift is-down" aria-label="${Math.abs(diff)}단계 하락">▼${Math.abs(diff)}</span>`;
+        }
+      }
+
       const selectedBadge =
         player.id === state.selectedId
           ? `<span class="selected-tag">● 선택됨</span>`
@@ -439,6 +477,7 @@
               <span class="player-name">${escapeHtml(player.name)}</span>
               ${tieBadge}
               ${moveBadge}
+              ${rankShiftBadge}
               ${selectedBadge}
             </span>
           </span>
@@ -634,6 +673,8 @@
     };
     state.players.push(newPlayer);
     state.selectedId = newPlayer.id;
+    state.prevRanks = {};
+    state.lastScoredId = null;
     state.lastActivity = `<strong>${escapeHtml(name)}</strong> 등록 (0점 시작)`;
 
     saveState();
@@ -683,6 +724,20 @@
 
     pushHistory();
 
+    // Snapshot previous ranks when scoring switches to a different player (or first score);
+    // keep the starting snapshot when scoring the same player consecutively so ▲N accumulates.
+    if (
+      state.lastScoredId !== player.id ||
+      Object.keys(state.prevRanks).length === 0
+    ) {
+      const snapshot = {};
+      getRankedPlayers().forEach((p) => {
+        snapshot[p.id] = p.rank;
+      });
+      state.prevRanks = snapshot;
+      state.lastScoredId = player.id;
+    }
+
     player.score += delta;
     const cls = delta > 0 ? "activity-delta-pos" : "activity-delta-neg";
     state.lastActivity = `<strong>${escapeHtml(player.name)}</strong> <span class="${cls}">${formatDelta(delta)}점</span> (총 ${formatScore(player.score)}점)`;
@@ -708,6 +763,8 @@
       const sorted = getSortedPlayers();
       state.selectedId = sorted.length > 0 ? sorted[0].id : null;
     }
+    state.prevRanks = {};
+    state.lastScoredId = null;
     state.lastActivity = `<strong>${escapeHtml(removed.name)}</strong> 삭제됨`;
 
     saveState();
@@ -722,6 +779,8 @@
     state.players.forEach((p) => {
       p.score = 0;
     });
+    state.prevRanks = {};
+    state.lastScoredId = null;
     state.lastActivity = "모든 참가자 점수를 <strong>0점</strong>으로 초기화함";
 
     saveState();
@@ -735,6 +794,8 @@
     pushHistory();
     state.players = [];
     state.selectedId = null;
+    state.prevRanks = {};
+    state.lastScoredId = null;
     state.lastActivity = "전체 참가자 목록을 삭제함";
 
     saveState();
@@ -748,6 +809,8 @@
     const prev = state.history.pop();
     state.players = prev.players;
     state.selectedId = prev.selectedId;
+    state.prevRanks = prev.prevRanks ? { ...prev.prevRanks } : {};
+    state.lastScoredId = prev.lastScoredId || null;
     state.lastActivity = prev.lastActivity || "이전 상태로 되돌렸습니다.";
 
     saveState();

@@ -800,6 +800,23 @@ button:focus-visible {
   border: 1px solid var(--cranberry-border);
 }
 
+.rank-shift {
+  font-size: 0.76rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+  flex-shrink: 0;
+  line-height: 1;
+}
+
+.rank-shift.is-up {
+  color: #7df0b8;
+}
+
+.rank-shift.is-down {
+  color: #ff9c99;
+}
+
 /* Rank Badge */
 .rank-badge {
   width: 40px;
