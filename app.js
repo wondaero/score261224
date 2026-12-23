@@ -16,7 +16,7 @@
     snowEnabled: !REDUCED_MOTION,
     stepRankEnabled: !REDUCED_MOTION,
     musicPlaying: false,
-    musicVolume: 0.35,
+    musicVolume: 0.25,
     history: [],
     lastActivity: null,
   };
@@ -999,97 +999,99 @@
   });
 
   // ---------------------------------------------------------------------------
-  // Music Box ("The First Noel" — D Major, 3/4, Web Audio API)
+  // Music Box ("The First Noel" — High-Register Mechanical Music Box, Web Audio)
   // ---------------------------------------------------------------------------
   const noelMusicBox = (() => {
+    // Base frequencies shifted +1 octave into authentic steel-comb music box range (D5–D7)
+    const OCTAVE_SHIFT = 2;
     const NOTE_FREQ = {
-      D4: 293.66,
-      E4: 329.63,
-      "F#4": 369.99,
-      G4: 392.0,
-      A4: 440.0,
-      B4: 493.88,
-      "C#5": 554.37,
-      D5: 587.33,
-      E5: 659.25,
-      "F#5": 739.99,
-      G5: 783.99,
-      A5: 880.0,
-      B5: 987.77,
-      "C#6": 1108.73,
-      D6: 1174.66,
+      D4: 293.66 * OCTAVE_SHIFT,
+      E4: 329.63 * OCTAVE_SHIFT,
+      "F#4": 369.99 * OCTAVE_SHIFT,
+      G4: 392.0 * OCTAVE_SHIFT,
+      A4: 440.0 * OCTAVE_SHIFT,
+      B4: 493.88 * OCTAVE_SHIFT,
+      "C#5": 554.37 * OCTAVE_SHIFT,
+      D5: 587.33 * OCTAVE_SHIFT,
+      E5: 659.25 * OCTAVE_SHIFT,
+      "F#5": 739.99 * OCTAVE_SHIFT,
+      G5: 783.99 * OCTAVE_SHIFT,
+      A5: 880.0 * OCTAVE_SHIFT,
+      B5: 987.77 * OCTAVE_SHIFT,
+      "C#6": 1108.73 * OCTAVE_SHIFT,
+      D6: 1174.66 * OCTAVE_SHIFT,
     };
 
-    const BPM = 92;
+    const BPM = 84;
     const SEC_PER_BEAT = 60 / BPM;
     const LOOP_BEATS = 72; // 24 bars in 3/4 time
 
     function buildVerseHalf(offset) {
       return [
         // Bar 1 (D)
-        [offset + 0.0, "D5", 0.92, false],
-        [offset + 0.0, "D4", 0.34, true],
-        [offset + 1.0, "A4", 0.26, true],
-        [offset + 1.5, "E5", 0.8, false],
-        [offset + 2.0, "F#5", 0.85, false],
-        [offset + 2.0, "F#4", 0.25, true],
-        [offset + 2.5, "G5", 0.84, false],
+        [offset + 0.0, "D5", 0.9, false],
+        [offset + 0.0, "D4", 0.36, true],
+        [offset + 1.0, "A4", 0.28, true],
+        [offset + 1.5, "E5", 0.78, false],
+        [offset + 2.0, "F#5", 0.84, false],
+        [offset + 2.0, "F#4", 0.26, true],
+        [offset + 2.5, "G5", 0.82, false],
         // Bar 2 (D/F#)
-        [offset + 3.0, "A5", 0.95, false],
-        [offset + 3.0, "F#4", 0.34, true],
-        [offset + 4.0, "D4", 0.26, true],
-        [offset + 5.0, "B5", 0.82, false],
-        [offset + 5.0, "A4", 0.25, true],
-        [offset + 5.5, "C#6", 0.86, false],
+        [offset + 3.0, "A5", 0.94, false],
+        [offset + 3.0, "F#4", 0.36, true],
+        [offset + 4.0, "D4", 0.28, true],
+        [offset + 5.0, "B5", 0.8, false],
+        [offset + 5.0, "A4", 0.26, true],
+        [offset + 5.5, "C#6", 0.84, false],
         // Bar 3 (G - A - G)
-        [offset + 6.0, "D6", 0.96, false],
-        [offset + 6.0, "G4", 0.34, true],
-        [offset + 7.0, "C#6", 0.88, false],
-        [offset + 7.0, "A4", 0.28, true],
-        [offset + 8.0, "B5", 0.86, false],
-        [offset + 8.0, "G4", 0.28, true],
+        [offset + 6.0, "D6", 0.92, false],
+        [offset + 6.0, "G4", 0.36, true],
+        [offset + 7.0, "C#6", 0.86, false],
+        [offset + 7.0, "A4", 0.3, true],
+        [offset + 8.0, "B5", 0.84, false],
+        [offset + 8.0, "G4", 0.3, true],
         // Bar 4 (D)
-        [offset + 9.0, "A5", 0.92, false],
-        [offset + 9.0, "F#4", 0.34, true],
-        [offset + 10.0, "D4", 0.26, true],
-        [offset + 11.0, "B5", 0.82, false],
-        [offset + 11.0, "A4", 0.25, true],
-        [offset + 11.5, "C#6", 0.86, false],
+        [offset + 9.0, "A5", 0.9, false],
+        [offset + 9.0, "F#4", 0.36, true],
+        [offset + 10.0, "D4", 0.28, true],
+        [offset + 11.0, "B5", 0.8, false],
+        [offset + 11.0, "A4", 0.26, true],
+        [offset + 11.5, "C#6", 0.84, false],
         // Bar 5 (G - A - Bm)
-        [offset + 12.0, "D6", 0.96, false],
-        [offset + 12.0, "G4", 0.34, true],
-        [offset + 13.0, "C#6", 0.88, false],
-        [offset + 13.0, "A4", 0.28, true],
-        [offset + 14.0, "B5", 0.86, false],
-        [offset + 14.0, "B4", 0.28, true],
+        [offset + 12.0, "D6", 0.92, false],
+        [offset + 12.0, "G4", 0.36, true],
+        [offset + 13.0, "C#6", 0.86, false],
+        [offset + 13.0, "A4", 0.3, true],
+        [offset + 14.0, "B5", 0.84, false],
+        [offset + 14.0, "B4", 0.3, true],
         // Bar 6 (D/F# - G - A)
-        [offset + 15.0, "A5", 0.9, false],
-        [offset + 15.0, "F#4", 0.34, true],
-        [offset + 16.0, "B5", 0.88, false],
-        [offset + 16.0, "G4", 0.28, true],
-        [offset + 17.0, "C#6", 0.9, false],
-        [offset + 17.0, "A4", 0.28, true],
+        [offset + 15.0, "A5", 0.88, false],
+        [offset + 15.0, "F#4", 0.36, true],
+        [offset + 16.0, "B5", 0.86, false],
+        [offset + 16.0, "G4", 0.3, true],
+        [offset + 17.0, "C#6", 0.88, false],
+        [offset + 17.0, "A4", 0.3, true],
         // Bar 7 (D - D - A7)
-        [offset + 18.0, "D6", 0.96, false],
-        [offset + 18.0, "D4", 0.34, true],
-        [offset + 19.0, "A5", 0.88, false],
-        [offset + 19.0, "F#4", 0.28, true],
-        [offset + 20.0, "G5", 0.86, false],
-        [offset + 20.0, "E4", 0.28, true],
+        [offset + 18.0, "D6", 0.92, false],
+        [offset + 18.0, "D4", 0.36, true],
+        [offset + 19.0, "A5", 0.86, false],
+        [offset + 19.0, "F#4", 0.3, true],
+        [offset + 20.0, "G5", 0.84, false],
+        [offset + 20.0, "E4", 0.3, true],
         // Bar 8 (D + pickup into next phrase)
-        [offset + 21.0, "F#5", 0.92, false],
-        [offset + 21.0, "D4", 0.34, true],
-        [offset + 22.0, "A4", 0.26, true],
-        [offset + 23.0, "F#5", 0.82, false],
-        [offset + 23.5, "E5", 0.8, false],
+        [offset + 21.0, "F#5", 0.9, false],
+        [offset + 21.0, "D4", 0.36, true],
+        [offset + 22.0, "A4", 0.28, true],
+        [offset + 23.0, "F#5", 0.8, false],
+        [offset + 23.5, "E5", 0.78, false],
       ];
     }
 
     // Complete 24-bar score (Pickup + Verse bars 1–16 + Chorus bars 17–24)
     const EVENTS = [
       // Pickup (beat 0.0 - 1.0)
-      [0.0, "F#5", 0.82, false],
-      [0.5, "E5", 0.8, false],
+      [0.0, "F#5", 0.8, false],
+      [0.5, "E5", 0.78, false],
 
       // Verse Part 1 (Bars 1–8, beats 1.0 - 25.0)
       ...buildVerseHalf(1.0),
@@ -1097,70 +1099,101 @@
       // Verse Part 2 (Bars 9–16, beats 25.0 - 49.0)
       ...buildVerseHalf(25.0),
 
-      // Chorus ("Noel, Noel, Noel, Noel, Born is the King of Israel", Bars 17–24, beats 49.0 - 72.0)
+      // Chorus ("Noel, Noel, Noel, Noel, Born is the King of Israel", Bars 17–24)
       // Bar 17 (D)
-      [49.0, "D5", 0.96, false],
-      [49.0, "D4", 0.36, true],
-      [50.0, "A4", 0.28, true],
-      [50.5, "E5", 0.82, false],
-      [51.0, "F#5", 0.86, false],
-      [51.0, "F#4", 0.26, true],
-      [51.5, "G5", 0.86, false],
+      [49.0, "D5", 0.94, false],
+      [49.0, "D4", 0.38, true],
+      [50.0, "A4", 0.3, true],
+      [50.5, "E5", 0.8, false],
+      [51.0, "F#5", 0.84, false],
+      [51.0, "F#4", 0.28, true],
+      [51.5, "G5", 0.84, false],
       // Bar 18 (D/F# -> leap to D6 C#6)
-      [52.0, "A5", 0.98, false],
-      [52.0, "F#4", 0.36, true],
-      [53.0, "D4", 0.28, true],
-      [54.0, "D6", 0.95, false],
-      [54.0, "A4", 0.28, true],
-      [54.5, "C#6", 0.9, false],
+      [52.0, "A5", 0.95, false],
+      [52.0, "F#4", 0.38, true],
+      [53.0, "D4", 0.3, true],
+      [54.0, "D6", 0.92, false],
+      [54.0, "A4", 0.3, true],
+      [54.5, "C#6", 0.88, false],
       // Bar 19 (G)
-      [55.0, "B5", 0.96, false],
-      [55.0, "G4", 0.36, true],
-      [56.0, "D5", 0.28, true],
-      [57.0, "B5", 0.9, false],
-      [57.0, "G4", 0.28, true],
+      [55.0, "B5", 0.94, false],
+      [55.0, "G4", 0.38, true],
+      [56.0, "D5", 0.3, true],
+      [57.0, "B5", 0.88, false],
+      [57.0, "G4", 0.3, true],
       // Bar 20 (D)
-      [58.0, "A5", 0.96, false],
-      [58.0, "F#4", 0.36, true],
-      [59.0, "D4", 0.28, true],
-      [60.0, "A5", 0.9, false],
-      [60.0, "A4", 0.26, true],
+      [58.0, "A5", 0.94, false],
+      [58.0, "F#4", 0.38, true],
+      [59.0, "D4", 0.3, true],
+      [60.0, "A5", 0.88, false],
+      [60.0, "A4", 0.28, true],
       // Bar 21 (G - A - Bm)
-      [61.0, "D6", 0.98, false],
-      [61.0, "G4", 0.36, true],
-      [62.0, "C#6", 0.9, false],
-      [62.0, "A4", 0.28, true],
-      [63.0, "B5", 0.88, false],
-      [63.0, "B4", 0.28, true],
+      [61.0, "D6", 0.94, false],
+      [61.0, "G4", 0.38, true],
+      [62.0, "C#6", 0.88, false],
+      [62.0, "A4", 0.3, true],
+      [63.0, "B5", 0.86, false],
+      [63.0, "B4", 0.3, true],
       // Bar 22 (D/F# - G - A)
-      [64.0, "A5", 0.92, false],
-      [64.0, "F#4", 0.34, true],
-      [65.0, "B5", 0.9, false],
-      [65.0, "G4", 0.28, true],
-      [66.0, "C#6", 0.92, false],
-      [66.0, "A4", 0.28, true],
+      [64.0, "A5", 0.9, false],
+      [64.0, "F#4", 0.36, true],
+      [65.0, "B5", 0.88, false],
+      [65.0, "G4", 0.3, true],
+      [66.0, "C#6", 0.9, false],
+      [66.0, "A4", 0.3, true],
       // Bar 23 (D - D - A7)
-      [67.0, "D6", 0.98, false],
-      [67.0, "D4", 0.36, true],
-      [68.0, "A5", 0.9, false],
-      [68.0, "F#4", 0.28, true],
-      [69.0, "G5", 0.88, false],
-      [69.0, "E4", 0.28, true],
+      [67.0, "D6", 0.94, false],
+      [67.0, "D4", 0.38, true],
+      [68.0, "A5", 0.88, false],
+      [68.0, "F#4", 0.3, true],
+      [69.0, "G5", 0.86, false],
+      [69.0, "E4", 0.3, true],
       // Bar 24 (D cadence, beats 70.0 - 72.0; beat 3 loops seamlessly to pickup at 0.0)
-      [70.0, "F#5", 0.96, false],
-      [70.0, "D4", 0.36, true],
-      [70.5, "A4", 0.26, true],
-      [71.0, "D5", 0.28, true],
+      [70.0, "F#5", 0.94, false],
+      [70.0, "D4", 0.38, true],
+      [70.5, "A4", 0.28, true],
+      [71.0, "D5", 0.3, true],
     ].sort((a, b) => a[0] - b[0]);
 
     let ctx = null;
     let masterGain = null;
-    let dryBus = null;
-    let echoInput = null;
+    let toneInput = null;
+    let reverbSend = null;
+    let pinNoiseBuffer = null;
     let schedulerId = null;
     let isRunning = false;
     let loopStartTime = 0;
     let nextEventIdx = 0;
+
+    function createPinNoiseBuffer(audioCtx) {
+      const len = Math.max(1, Math.floor(audioCtx.sampleRate * 0.008));
+      const buf = audioCtx.createBuffer(1, len, audioCtx.sampleRate);
+      const data = buf.getChannelData(0);
+      for (let i = 0; i < len; i += 1) {
+        const env = Math.pow(1 - i / len, 2.2);
+        data[i] = (Math.random() * 2 - 1) * env;
+      }
+      return buf;
+    }
+
+    function createWoodReverbBuffer(audioCtx, durationSec = 1.7) {
+      const rate = audioCtx.sampleRate;
+      const len = Math.floor(rate * durationSec);
+      const buf = audioCtx.createBuffer(2, len, rate);
+      for (let ch = 0; ch < 2; ch += 1) {
+        const data = buf.getChannelData(ch);
+        let lp = 0;
+        for (let i = 0; i < len; i += 1) {
+          const t = i / len;
+          // Smooth exponential wooden-chamber decay with progressive high-end warmth
+          const env = Math.pow(1 - t, 2.8) * Math.exp(-t * 2.2);
+          const white = Math.random() * 2 - 1;
+          lp = lp * 0.72 + white * 0.28;
+          data[i] = lp * env;
+        }
+      }
+      return buf;
+    }
 
     function ensureAudioContext() {
       if (ctx) return true;
@@ -1168,86 +1201,121 @@
       if (!AudioCtx) return false;
 
       ctx = new AudioCtx();
+      pinNoiseBuffer = createPinNoiseBuffer(ctx);
 
       masterGain = ctx.createGain();
       masterGain.gain.setValueAtTime(0.0001, ctx.currentTime);
       masterGain.connect(ctx.destination);
 
-      // Gentle warmth filter for steel-comb tines
-      dryBus = ctx.createBiquadFilter();
-      dryBus.type = "lowpass";
-      dryBus.frequency.setValueAtTime(4800, ctx.currentTime);
-      dryBus.Q.setValueAtTime(0.6, ctx.currentTime);
-      dryBus.connect(masterGain);
+      // High-shelf softening + gentle lowpass so D6–D7 sparkles delicately without ear fatigue
+      const highShelf = ctx.createBiquadFilter();
+      highShelf.type = "highshelf";
+      highShelf.frequency.setValueAtTime(2800, ctx.currentTime);
+      highShelf.gain.setValueAtTime(-6.5, ctx.currentTime);
 
-      // Subtle wooden music-box resonance chamber
-      echoInput = ctx.createDelay(0.5);
-      echoInput.delayTime.setValueAtTime(0.19, ctx.currentTime);
+      const gentleLowpass = ctx.createBiquadFilter();
+      gentleLowpass.type = "lowpass";
+      gentleLowpass.frequency.setValueAtTime(6800, ctx.currentTime);
+      gentleLowpass.Q.setValueAtTime(0.5, ctx.currentTime);
 
-      const echoFilter = ctx.createBiquadFilter();
-      echoFilter.type = "lowpass";
-      echoFilter.frequency.setValueAtTime(2400, ctx.currentTime);
+      highShelf.connect(gentleLowpass);
+      gentleLowpass.connect(masterGain);
 
-      const echoFeedback = ctx.createGain();
-      echoFeedback.gain.setValueAtTime(0.18, ctx.currentTime);
+      // Dry path
+      toneInput = ctx.createGain();
+      toneInput.gain.setValueAtTime(0.8, ctx.currentTime);
+      toneInput.connect(highShelf);
 
-      const echoWet = ctx.createGain();
-      echoWet.gain.setValueAtTime(0.22, ctx.currentTime);
+      // Warm wooden music-box resonance chamber (stereo Convolver)
+      reverbSend = ctx.createGain();
+      reverbSend.gain.setValueAtTime(0.38, ctx.currentTime);
 
-      echoInput.connect(echoFilter);
-      echoFilter.connect(echoFeedback);
-      echoFeedback.connect(echoInput);
-      echoFilter.connect(echoWet);
-      echoWet.connect(masterGain);
+      const convolver = ctx.createConvolver();
+      convolver.buffer = createWoodReverbBuffer(ctx, 1.7);
+
+      const reverbWarmth = ctx.createBiquadFilter();
+      reverbWarmth.type = "lowpass";
+      reverbWarmth.frequency.setValueAtTime(3100, ctx.currentTime);
+
+      reverbSend.connect(convolver);
+      convolver.connect(reverbWarmth);
+      reverbWarmth.connect(highShelf);
 
       return true;
     }
 
     function pluckTine(freq, startTime, velocity, isAccomp) {
-      if (!ctx || !dryBus || !echoInput) return;
+      if (!ctx || !toneInput || !reverbSend) return;
 
-      const decay = isAccomp ? 2.1 : Math.max(1.45, 2.35 - (freq - 500) / 1400);
-      const baseGain = velocity * 0.24;
+      const nyquist = ctx.sampleRate * 0.45;
+      // Shorter natural ring on higher steel comb teeth, longer on lower accompaniment teeth
+      const decay = isAccomp
+        ? 2.35
+        : Math.max(1.35, 2.3 - (freq - 1100) / 1800);
+      // Gentle gain curve compensating for equal-loudness sensitivity around 1.5–2.5kHz
+      const highAtten = freq > 1600 ? Math.max(0.72, 1 - (freq - 1600) / 3600) : 1;
+      const baseGain = velocity * 0.165 * highAtten;
 
-      // 1. Warm pure fundamental
+      // 1. Crystal-pure steel tine fundamental
       const osc1 = ctx.createOscillator();
       const gain1 = ctx.createGain();
       osc1.type = "sine";
       osc1.frequency.setValueAtTime(freq, startTime);
       gain1.gain.setValueAtTime(0.0001, startTime);
-      gain1.gain.linearRampToValueAtTime(baseGain, startTime + 0.005);
-      gain1.gain.exponentialRampToValueAtTime(0.0008, startTime + decay);
+      gain1.gain.linearRampToValueAtTime(baseGain, startTime + 0.0035);
+      gain1.gain.exponentialRampToValueAtTime(0.0005, startTime + decay);
       osc1.connect(gain1);
-      gain1.connect(dryBus);
-      gain1.connect(echoInput);
+      gain1.connect(toneInput);
+      gain1.connect(reverbSend);
       osc1.start(startTime);
       osc1.stop(startTime + decay + 0.04);
 
-      // 2. Bell-like 2nd harmonic
-      const osc2 = ctx.createOscillator();
-      const gain2 = ctx.createGain();
-      osc2.type = "sine";
-      osc2.frequency.setValueAtTime(freq * 2, startTime);
-      gain2.gain.setValueAtTime(0.0001, startTime);
-      gain2.gain.linearRampToValueAtTime(baseGain * 0.17, startTime + 0.004);
-      gain2.gain.exponentialRampToValueAtTime(0.0005, startTime + decay * 0.42);
-      osc2.connect(gain2);
-      gain2.connect(dryBus);
-      osc2.start(startTime);
-      osc2.stop(startTime + decay * 0.45 + 0.04);
+      // 2. Cantilevered steel-beam 2nd bending mode (~6.27f) — signature music box metallic "tink"
+      const tineModeFreq = freq * 6.27;
+      if (tineModeFreq < nyquist) {
+        const oscMode = ctx.createOscillator();
+        const gainMode = ctx.createGain();
+        oscMode.type = "sine";
+        oscMode.frequency.setValueAtTime(tineModeFreq, startTime);
+        gainMode.gain.setValueAtTime(0.0001, startTime);
+        gainMode.gain.linearRampToValueAtTime(baseGain * 0.055, startTime + 0.0015);
+        gainMode.gain.exponentialRampToValueAtTime(0.0002, startTime + 0.048);
+        oscMode.connect(gainMode);
+        gainMode.connect(toneInput);
+        oscMode.start(startTime);
+        oscMode.stop(startTime + 0.06);
+      }
 
-      // 3. Delicate metallic tine pluck ping
-      const osc3 = ctx.createOscillator();
-      const gain3 = ctx.createGain();
-      osc3.type = "sine";
-      osc3.frequency.setValueAtTime(freq * 4.02, startTime);
-      gain3.gain.setValueAtTime(0.0001, startTime);
-      gain3.gain.linearRampToValueAtTime(baseGain * 0.045, startTime + 0.002);
-      gain3.gain.exponentialRampToValueAtTime(0.0004, startTime + 0.09);
-      osc3.connect(gain3);
-      gain3.connect(dryBus);
-      osc3.start(startTime);
-      osc3.stop(startTime + 0.11);
+      // 3. Whisper-soft 2nd harmonic warmth
+      if (freq * 2 < nyquist) {
+        const osc2 = ctx.createOscillator();
+        const gain2 = ctx.createGain();
+        osc2.type = "sine";
+        osc2.frequency.setValueAtTime(freq * 2, startTime);
+        gain2.gain.setValueAtTime(0.0001, startTime);
+        gain2.gain.linearRampToValueAtTime(baseGain * 0.06, startTime + 0.003);
+        gain2.gain.exponentialRampToValueAtTime(0.0003, startTime + 0.28);
+        osc2.connect(gain2);
+        gain2.connect(toneInput);
+        osc2.start(startTime);
+        osc2.stop(startTime + 0.32);
+      }
+
+      // 4. Delicate mechanical brass-pin pluck click (~6ms bandpassed impulse)
+      if (pinNoiseBuffer) {
+        const noise = ctx.createBufferSource();
+        noise.buffer = pinNoiseBuffer;
+        const bp = ctx.createBiquadFilter();
+        bp.type = "bandpass";
+        bp.frequency.setValueAtTime(Math.min(4400, freq * 2.2), startTime);
+        bp.Q.setValueAtTime(2.2, startTime);
+        const ng = ctx.createGain();
+        ng.gain.setValueAtTime(baseGain * 0.11, startTime);
+        noise.connect(bp);
+        bp.connect(ng);
+        ng.connect(toneInput);
+        noise.start(startTime);
+      }
     }
 
     function scheduleAhead() {
@@ -1262,7 +1330,11 @@
         if (noteTime >= ctx.currentTime - 0.05) {
           const freq = NOTE_FREQ[evt[1]];
           if (freq) {
-            pluckTine(freq, Math.max(ctx.currentTime, noteTime), evt[2], evt[3]);
+            // Subtle cylinder pin roll (+8ms for melody over accomp) & organic ±2ms breath
+            const rollOffset = evt[3] ? 0 : 0.008;
+            const humanBreath = (Math.random() - 0.5) * 0.004;
+            const exactTime = Math.max(ctx.currentTime, noteTime + rollOffset + humanBreath);
+            pluckTine(freq, exactTime, evt[2], evt[3]);
           }
         }
 
@@ -1297,7 +1369,7 @@
         Math.max(0.0001, masterGain.gain.value),
         ctx.currentTime
       );
-      masterGain.gain.linearRampToValueAtTime(clamped, ctx.currentTime + 0.08);
+      masterGain.gain.linearRampToValueAtTime(clamped, ctx.currentTime + 0.1);
 
       clearInterval(schedulerId);
       scheduleAhead();
@@ -1314,7 +1386,7 @@
         const now = ctx.currentTime;
         masterGain.gain.cancelScheduledValues(now);
         masterGain.gain.setValueAtTime(Math.max(0.0001, masterGain.gain.value), now);
-        masterGain.gain.linearRampToValueAtTime(0.0001, now + 0.14);
+        masterGain.gain.linearRampToValueAtTime(0.0001, now + 0.16);
       }
     }
 
