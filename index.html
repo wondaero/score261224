@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,600;0,9..144,700;1,9..144,600&family=Noto+Sans+KR:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./styles.css?v=20261224c" />
+  <link rel="stylesheet" href="./styles.css?v=20261224d" />
 </head>
 <body>
   <canvas id="snow-canvas" aria-hidden="true"></canvas>
@@ -153,8 +153,14 @@
 
           <div id="target-box" class="target-box">
             <div class="target-meta">
-              <span class="target-label">선택된 참가자</span>
+              <div class="target-label-row">
+                <span class="target-label">선택된 참가자</span>
+                <button type="button" id="clear-selection-btn" class="target-clear-btn" hidden>
+                  선택 해제
+                </button>
+              </div>
               <div id="target-name" class="target-empty">랭킹에서 참가자를 선택하세요</div>
+              <div id="target-chips" class="target-chips" hidden></div>
             </div>
             <div class="target-score-wrap" id="target-score-wrap" hidden>
               <span id="target-score" class="target-score">0</span>
@@ -179,6 +185,7 @@
             <button type="submit" id="custom-score-btn" class="btn btn-gold" disabled>적용</button>
           </form>
           <p class="custom-hint">양수(+) 또는 음수(-) 정수 입력 후 Enter로 바로 반영</p>
+          <p id="score-feedback" class="form-feedback" role="status" aria-live="polite"></p>
 
           <!-- Collapsible Preset Editor -->
           <div id="preset-editor" class="preset-editor" hidden>
@@ -212,6 +219,19 @@
             실시간 랭킹
           </h2>
           <div class="ranking-summary">
+            <button type="button" id="select-all-btn" class="btn btn-ghost btn-sm" hidden>
+              전체 선택
+            </button>
+            <button
+              type="button"
+              id="toggle-multi-select-btn"
+              class="btn btn-ghost btn-sm"
+              aria-pressed="false"
+              title="여러 명을 선택해 한 번에 점수를 부여합니다 (Shift+클릭으로도 가능)"
+              disabled
+            >
+              다중 선택
+            </button>
             <span class="summary-chip" id="player-count-chip">참가자 0명</span>
           </div>
         </div>
@@ -226,11 +246,14 @@
           <p>왼쪽에서 이름을 입력하고 등록하면 0점으로 바로 랭킹에 올라갑니다.</p>
         </div>
 
-        <ol id="ranking-list" class="ranking-list" aria-label="참가자 순위 목록"></ol>
+        <div class="ranking-list-wrap">
+          <ol id="ranking-list" class="ranking-list" aria-label="참가자 순위 목록"></ol>
+          <div id="score-float-layer" class="score-float-layer" aria-hidden="true"></div>
+        </div>
 
         <footer class="ranking-footer">
           <span>정렬 기준: 점수 높은 순 · 동점은 이름순(가나다)</span>
-          <span>참가자를 클릭해 점수를 부여하세요</span>
+          <span>클릭: 단일 선택 · Shift+클릭: 다중 선택</span>
         </footer>
       </section>
     </main>
@@ -248,6 +271,6 @@
     </div>
   </dialog>
 
-  <script defer src="./app.js?v=20261224c"></script>
+  <script defer src="./app.js?v=20261224d"></script>
 </body>
 </html>

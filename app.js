@@ -4,6 +4,7 @@
   const STORAGE_KEY = "christmas_scoreboard_v1";
   const DEFAULT_PRESETS = [1, 5, 10, -1, -5, -10];
   const MAX_HISTORY = 30;
+  const MAX_SCORE_DELTA = 999999;
   const REDUCED_MOTION = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
   // ---------------------------------------------------------------------------
@@ -12,13 +13,14 @@
   const state = {
     players: [],
     presets: [...DEFAULT_PRESETS],
-    selectedId: null,
+    selectedIds: [],
+    multiSelectMode: false,
     snowEnabled: !REDUCED_MOTION,
     stepRankEnabled: !REDUCED_MOTION,
     musicPlaying: false,
     musicVolume: 0.2,
     prevRanks: {},
-    lastScoredId: null,
+    lastScoredKey: null,
     history: [],
     lastActivity: null,
   };
@@ -45,6 +47,8 @@
 
     targetBox: document.getElementById("target-box"),
     targetName: document.getElementById("target-name"),
+    targetChips: document.getElementById("target-chips"),
+    clearSelectionBtn: document.getElementById("clear-selection-btn"),
     targetScoreWrap: document.getElementById("target-score-wrap"),
     targetScore: document.getElementById("target-score"),
 
@@ -52,6 +56,7 @@
     customForm: document.getElementById("custom-score-form"),
     customInput: document.getElementById("custom-score-input"),
     customBtn: document.getElementById("custom-score-btn"),
+    scoreFeedback: document.getElementById("score-feedback"),
 
     togglePresetEditorBtn: document.getElementById("toggle-preset-editor-btn"),
     presetEditor: document.getElementById("preset-editor"),
@@ -62,9 +67,12 @@
     activityText: document.getElementById("activity-text"),
     undoBtn: document.getElementById("undo-btn"),
 
+    selectAllBtn: document.getElementById("select-all-btn"),
+    toggleMultiSelectBtn: document.getElementById("toggle-multi-select-btn"),
     playerCountChip: document.getElementById("player-count-chip"),
     emptyState: document.getElementById("empty-state"),
     rankingList: document.getElementById("ranking-list"),
+    scoreFloatLayer: document.getElementById("score-float-layer"),
 
     confirmDialog: document.getElementById("confirm-dialog"),
     dialogTitle: document.getElementById("dialog-title"),
@@ -74,6 +82,7 @@
   };
 
   let feedbackTimer = null;
+  let scoreFeedbackTimer = null;
   let pendingDialogAction = null;
 
   // Step-by-step ranking playback state
@@ -113,17 +122,21 @@
       .replace(/'/g, "&#39;");
   }
 
+  function isMultiVisualActive() {
+    return state.multiSelectMode || state.selectedIds.length > 1;
+  }
+
   function saveState() {
     try {
       const payload = {
         players: state.players,
         presets: state.presets,
-        selectedId: state.selectedId,
+        selectedIds: state.selectedIds,
         snowEnabled: state.snowEnabled,
         stepRankEnabled: state.stepRankEnabled,
         musicVolume: state.musicVolume,
         prevRanks: state.prevRanks,
-        lastScoredId: state.lastScoredId,
+        lastScoredKey: state.lastScoredKey,
       };
       localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
     } catch {
@@ -150,18 +163,22 @@
       if (
         Array.isArray(parsed.presets) &&
         parsed.presets.length === 6 &&
-        parsed.presets.every((v) => Number.isInteger(v) && v !== 0)
+        parsed.presets.every(
+          (v) => Number.isSafeInteger(v) && v !== 0 && Math.abs(v) <= MAX_SCORE_DELTA
+        )
       ) {
         state.presets = [...parsed.presets];
       }
 
-      if (
-        typeof parsed.selectedId === "string" &&
-        state.players.some((p) => p.id === parsed.selectedId)
-      ) {
-        state.selectedId = parsed.selectedId;
-      } else if (state.players.length > 0) {
-        state.selectedId = getSortedPlayers()[0].id;
+      const validIds = new Set(state.players.map((p) => p.id));
+      if (Array.isArray(parsed.selectedIds)) {
+        state.selectedIds = [...new Set(parsed.selectedIds.filter((id) => validIds.has(id)))];
+      } else if (typeof parsed.selectedId === "string" && validIds.has(parsed.selectedId)) {
+        state.selectedIds = [parsed.selectedId];
+      }
+
+      if (state.selectedIds.length === 0 && state.players.length > 0) {
+        state.selectedIds = [getSortedPlayers()[0].id];
       }
 
       if (typeof parsed.snowEnabled === "boolean" && !REDUCED_MOTION) {
@@ -181,7 +198,6 @@
       }
 
       if (parsed.prevRanks && typeof parsed.prevRanks === "object") {
-        const validIds = new Set(state.players.map((p) => p.id));
         const restored = {};
         for (const [id, rank] of Object.entries(parsed.prevRanks)) {
           if (validIds.has(id) && Number.isInteger(rank) && rank >= 1) {
@@ -191,11 +207,10 @@
         state.prevRanks = restored;
       }
 
-      if (
-        typeof parsed.lastScoredId === "string" &&
-        state.players.some((p) => p.id === parsed.lastScoredId)
-      ) {
-        state.lastScoredId = parsed.lastScoredId;
+      if (typeof parsed.lastScoredKey === "string") {
+        state.lastScoredKey = parsed.lastScoredKey;
+      } else if (typeof parsed.lastScoredId === "string" && validIds.has(parsed.lastScoredId)) {
+        state.lastScoredKey = parsed.lastScoredId;
       }
     } catch {
       // Ignore malformed storage data
@@ -205,9 +220,10 @@
   function pushHistory() {
     state.history.push({
       players: state.players.map((p) => ({ ...p })),
-      selectedId: state.selectedId,
+      selectedIds: [...state.selectedIds],
+      multiSelectMode: state.multiSelectMode,
       prevRanks: { ...state.prevRanks },
-      lastScoredId: state.lastScoredId,
+      lastScoredKey: state.lastScoredKey,
       lastActivity: state.lastActivity,
     });
     if (state.history.length > MAX_HISTORY) {
@@ -224,6 +240,18 @@
         el.addFeedback.textContent = "";
         el.addFeedback.classList.remove("is-success");
       }, 2600);
+    }
+  }
+
+  function setScoreFeedback(message, isSuccess = false) {
+    el.scoreFeedback.textContent = message;
+    el.scoreFeedback.classList.toggle("is-success", isSuccess);
+    clearTimeout(scoreFeedbackTimer);
+    if (message) {
+      scoreFeedbackTimer = setTimeout(() => {
+        el.scoreFeedback.textContent = "";
+        el.scoreFeedback.classList.remove("is-success");
+      }, 2800);
     }
   }
 
@@ -257,9 +285,10 @@
     });
   }
 
-  function getSelectedPlayer() {
-    if (!state.selectedId) return null;
-    return state.players.find((p) => p.id === state.selectedId) || null;
+  function getSelectedPlayers() {
+    if (state.selectedIds.length === 0) return [];
+    const selectedSet = new Set(state.selectedIds);
+    return getSortedPlayers().filter((p) => selectedSet.has(p.id));
   }
 
   // ---------------------------------------------------------------------------
@@ -288,10 +317,22 @@
     el.toggleSnowBtn.setAttribute("aria-pressed", String(state.snowEnabled));
     el.snowBtnLabel.textContent = state.snowEnabled ? "눈 효과 켜짐" : "눈 효과 꺼짐";
     el.snowCanvas.classList.toggle("is-hidden", !state.snowEnabled);
+
+    const multiActive = hasPlayers && isMultiVisualActive();
+    el.toggleMultiSelectBtn.disabled = !hasPlayers;
+    el.toggleMultiSelectBtn.classList.toggle("is-active", multiActive);
+    el.toggleMultiSelectBtn.setAttribute("aria-pressed", String(multiActive));
+    el.toggleMultiSelectBtn.textContent = multiActive ? "다중 선택 중" : "다중 선택";
+
+    el.selectAllBtn.hidden = !multiActive;
+    if (multiActive) {
+      const allSelected = state.selectedIds.length === state.players.length;
+      el.selectAllBtn.textContent = allSelected ? "전체 해제" : "전체 선택";
+    }
   }
 
   function renderPresetButtons() {
-    const hasTarget = Boolean(getSelectedPlayer());
+    const hasTarget = state.selectedIds.length > 0;
     el.presetGrid.innerHTML = "";
 
     state.presets.forEach((value, idx) => {
@@ -304,6 +345,17 @@
       btn.disabled = !hasTarget;
       btn.setAttribute("aria-label", `${formatDelta(value)}점 부여`);
       el.presetGrid.appendChild(btn);
+    });
+  }
+
+  function syncPresetButtonsState(hasTarget) {
+    const buttons = el.presetGrid.querySelectorAll(".preset-btn");
+    if (buttons.length !== state.presets.length) {
+      renderPresetButtons();
+      return;
+    }
+    buttons.forEach((btn) => {
+      btn.disabled = !hasTarget;
     });
   }
 
@@ -322,16 +374,36 @@
   }
 
   function renderTargetPanel() {
-    const selected = getSelectedPlayer();
-    const hasTarget = Boolean(selected);
+    const selected = getSelectedPlayers();
+    const count = selected.length;
+    const hasTarget = count > 0;
 
     el.targetBox.classList.toggle("has-target", hasTarget);
 
-    if (hasTarget) {
+    if (count === 1) {
+      const one = selected[0];
       el.targetName.className = "target-name";
-      el.targetName.textContent = selected.name;
-      el.targetScore.textContent = formatScore(selected.score);
+      el.targetName.textContent = one.name;
+      el.targetScore.textContent = formatScore(one.score);
       el.targetScoreWrap.hidden = false;
+      el.targetChips.hidden = true;
+      el.targetChips.innerHTML = "";
+      el.clearSelectionBtn.hidden = !state.multiSelectMode;
+    } else if (count > 1) {
+      el.targetName.className = "target-name";
+      el.targetName.textContent = `${count}명 선택됨 (일괄 부여)`;
+      el.targetScoreWrap.hidden = true;
+      el.clearSelectionBtn.hidden = false;
+
+      const MAX_CHIPS = 6;
+      const visible = selected.slice(0, MAX_CHIPS);
+      const extra = count - visible.length;
+      el.targetChips.innerHTML =
+        visible
+          .map((p) => `<span class="target-chip">${escapeHtml(p.name)}</span>`)
+          .join("") +
+        (extra > 0 ? `<span class="target-chip">+${extra}명</span>` : "");
+      el.targetChips.hidden = false;
     } else {
       el.targetName.className = "target-empty";
       el.targetName.textContent =
@@ -339,11 +411,14 @@
           ? "랭킹에서 참가자를 선택하세요"
           : "참가자를 먼저 등록하세요";
       el.targetScoreWrap.hidden = true;
+      el.targetChips.hidden = true;
+      el.targetChips.innerHTML = "";
+      el.clearSelectionBtn.hidden = true;
     }
 
     el.customInput.disabled = !hasTarget;
     el.customBtn.disabled = !hasTarget;
-    renderPresetButtons();
+    syncPresetButtonsState(hasTarget);
   }
 
   function renderActivityBar() {
@@ -380,11 +455,38 @@
     }));
   }
 
+  function spawnScoreFloats(playerIds, delta) {
+    if (REDUCED_MOTION || !delta || !Array.isArray(playerIds) || playerIds.length === 0) return;
+    const layer = el.scoreFloatLayer;
+    if (!layer) return;
+    const layerRect = layer.getBoundingClientRect();
+
+    playerIds.forEach((id) => {
+      const row = el.rankingList.querySelector(
+        `.ranking-row[data-id="${CSS.escape(id)}"]`
+      );
+      if (!row) return;
+      const scoreBox = row.querySelector(".player-score-box");
+      if (!scoreBox) return;
+
+      const boxRect = scoreBox.getBoundingClientRect();
+      const floatEl = document.createElement("span");
+      floatEl.className = `score-float ${delta > 0 ? "is-pos" : "is-neg"}`;
+      floatEl.textContent = formatDelta(delta);
+      floatEl.style.top = `${Math.round(boxRect.top - layerRect.top - 8)}px`;
+      floatEl.style.right = `${Math.max(4, Math.round(layerRect.right - boxRect.right + 4))}px`;
+      layer.appendChild(floatEl);
+      floatEl.addEventListener("animationend", () => floatEl.remove(), {
+        once: true,
+      });
+    });
+  }
+
   function renderRankingList(options = {}) {
     const {
       animateFlip = false,
       flipDurationMs = 340,
-      changedPlayerId = null,
+      changedPlayerIds = null,
       delta = 0,
       overrideOrderIds = null,
       movingPlayerId = null,
@@ -395,9 +497,13 @@
       ? getRankedPlayersFromOrder(overrideOrderIds)
       : getRankedPlayers();
 
+    const selectedSet = new Set(state.selectedIds);
+    const multiVisual = isMultiVisualActive();
+
     el.playerCountChip.textContent = `참가자 ${ranked.length}명`;
     el.emptyState.hidden = ranked.length > 0;
     el.rankingList.hidden = ranked.length === 0;
+    el.rankingList.classList.toggle("is-multi-active", multiVisual);
 
     // FLIP Step 1: Capture previous row positions
     const prevTops = new Map();
@@ -408,14 +514,16 @@
     }
 
     const fragment = document.createDocumentFragment();
+    const checkSvg = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"></polyline></svg>`;
 
     ranked.forEach((player) => {
+      const isSelected = selectedSet.has(player.id);
       const li = document.createElement("li");
       li.className = "ranking-row";
       li.dataset.id = player.id;
 
       if (player.rank === 1) li.classList.add("is-rank-1");
-      if (player.id === state.selectedId) li.classList.add("is-selected");
+      if (isSelected) li.classList.add("is-selected");
       if (player.id === movingPlayerId && moveDirection < 0) {
         li.classList.add("is-climbing");
       } else if (player.id === movingPlayerId && moveDirection > 0) {
@@ -456,18 +564,22 @@
       }
 
       const selectedBadge =
-        player.id === state.selectedId
+        isSelected && !multiVisual
           ? `<span class="selected-tag">● 선택됨</span>`
           : "";
+      const checkMarkup = multiVisual
+        ? `<span class="row-check" aria-hidden="true">${checkSvg}</span>`
+        : "";
 
       li.innerHTML = `
         <button
           type="button"
           class="row-select-btn"
           data-select-id="${escapeHtml(player.id)}"
-          aria-pressed="${String(player.id === state.selectedId)}"
-          aria-label="${player.rank}위 ${escapeHtml(player.name)}, ${player.score}점. 클릭하여 선택"
+          aria-pressed="${String(isSelected)}"
+          aria-label="${player.rank}위 ${escapeHtml(player.name)}, ${player.score}점. 클릭하여 선택, Shift+클릭으로 다중 선택"
         >
+          ${checkMarkup}
           <span class="rank-badge ${medalClass}">
             ${player.rank}
             ${starSvg}
@@ -517,7 +629,8 @@
         row.style.transition = `transform ${durationSec}s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.18s ease, border-color 0.18s ease`;
         row.style.transform = "translateY(0)";
 
-        const cleanup = () => {
+        const cleanup = (ev) => {
+          if (ev.propertyName !== "transform") return;
           row.style.transition = "";
           row.style.transform = "";
           row.removeEventListener("transitionend", cleanup);
@@ -526,28 +639,19 @@
       });
     }
 
-    // Score bump & floating delta burst on changed player
-    if (changedPlayerId && delta !== 0) {
-      const targetRow = el.rankingList.querySelector(
-        `.ranking-row[data-id="${CSS.escape(changedPlayerId)}"]`
-      );
-      if (targetRow) {
-        const scoreEl = targetRow.querySelector(".player-score");
-        const scoreBox = targetRow.querySelector(".player-score-box");
+    // Score bump & persistent floating delta burst on changed player(s)
+    if (Array.isArray(changedPlayerIds) && changedPlayerIds.length > 0 && delta !== 0) {
+      changedPlayerIds.forEach((id) => {
+        const targetRow = el.rankingList.querySelector(
+          `.ranking-row[data-id="${CSS.escape(id)}"]`
+        );
+        const scoreEl = targetRow && targetRow.querySelector(".player-score");
         if (scoreEl) {
           scoreEl.classList.add("is-bumped");
           setTimeout(() => scoreEl.classList.remove("is-bumped"), 260);
         }
-        if (scoreBox && !REDUCED_MOTION) {
-          const floatEl = document.createElement("span");
-          floatEl.className = `score-float ${delta > 0 ? "is-pos" : "is-neg"}`;
-          floatEl.textContent = formatDelta(delta);
-          scoreBox.appendChild(floatEl);
-          floatEl.addEventListener("animationend", () => floatEl.remove(), {
-            once: true,
-          });
-        }
-      }
+      });
+      spawnScoreFloats(changedPlayerIds, delta);
     }
   }
 
@@ -572,7 +676,7 @@
       cancelRankAnimation();
       renderRankingList({
         animateFlip: false,
-        changedPlayerId: playerId,
+        changedPlayerIds: [playerId],
         delta,
       });
       return;
@@ -599,7 +703,7 @@
     renderRankingList({
       animateFlip: false,
       overrideOrderIds: displayIds,
-      changedPlayerId: playerId,
+      changedPlayerIds: [playerId],
       delta,
       movingPlayerId: playerId,
       moveDirection: dir,
@@ -672,9 +776,10 @@
       score: 0,
     };
     state.players.push(newPlayer);
-    state.selectedId = newPlayer.id;
+    state.selectedIds = [newPlayer.id];
+    state.multiSelectMode = false;
     state.prevRanks = {};
-    state.lastScoredId = null;
+    state.lastScoredKey = null;
     state.lastActivity = `<strong>${escapeHtml(name)}</strong> 등록 (0점 시작)`;
 
     saveState();
@@ -685,49 +790,129 @@
     setFeedback(`"${name}" 등록 완료`, true);
   }
 
-  function selectPlayer(id) {
+  function handleRowSelect(id, isModifierToggle) {
     if (!state.players.some((p) => p.id === id)) return;
     if (rankAnim.movingId) {
       cancelRankAnimation();
     }
-    state.selectedId = id;
+
+    if (isModifierToggle || state.multiSelectMode) {
+      if (window.getSelection) {
+        window.getSelection().removeAllRanges();
+      }
+      const idx = state.selectedIds.indexOf(id);
+      if (idx === -1) {
+        state.selectedIds = [...state.selectedIds, id];
+      } else {
+        state.selectedIds = state.selectedIds.filter((item) => item !== id);
+      }
+    } else {
+      state.selectedIds = [id];
+    }
+
     saveState();
+    renderHeaderControls();
+    renderTargetPanel();
+    renderRankingList();
+  }
+
+  function toggleMultiSelectMode() {
+    if (state.players.length === 0) return;
+    if (rankAnim.movingId) {
+      cancelRankAnimation();
+    }
+
+    const currentlyActive = isMultiVisualActive();
+    if (currentlyActive) {
+      state.multiSelectMode = false;
+      if (state.selectedIds.length > 1) {
+        const firstSorted = getSelectedPlayers()[0];
+        state.selectedIds = firstSorted ? [firstSorted.id] : [];
+      }
+    } else {
+      state.multiSelectMode = true;
+    }
+
+    saveState();
+    renderHeaderControls();
+    renderTargetPanel();
+    renderRankingList();
+  }
+
+  function toggleSelectAll() {
+    if (state.players.length === 0) return;
+    if (rankAnim.movingId) {
+      cancelRankAnimation();
+    }
+
+    if (state.selectedIds.length === state.players.length) {
+      state.selectedIds = [];
+    } else {
+      state.selectedIds = getSortedPlayers().map((p) => p.id);
+    }
+
+    saveState();
+    renderHeaderControls();
+    renderTargetPanel();
+    renderRankingList();
+  }
+
+  function clearSelection() {
+    if (rankAnim.movingId) {
+      cancelRankAnimation();
+    }
+    state.selectedIds = [];
+    state.multiSelectMode = false;
+    saveState();
+    renderHeaderControls();
     renderTargetPanel();
     renderRankingList();
   }
 
   function applyScore(delta) {
-    const player = getSelectedPlayer();
-    if (!player) return;
-    if (!Number.isInteger(delta) || delta === 0) return;
+    const targets = getSelectedPlayers();
+    if (targets.length === 0) return;
+    if (!Number.isSafeInteger(delta) || delta === 0 || Math.abs(delta) > MAX_SCORE_DELTA) {
+      return;
+    }
 
-    // Preserve seamless mid-climb starting position when rapidly scoring the same player;
-    // otherwise fast-forward any prior player's animation cleanly before starting.
-    let preOrderIds;
-    if (
-      state.stepRankEnabled &&
-      !REDUCED_MOTION &&
-      rankAnim.movingId === player.id &&
-      Array.isArray(rankAnim.visualIds)
-    ) {
-      const validSet = new Set(state.players.map((p) => p.id));
-      preOrderIds = rankAnim.visualIds.filter((id) => validSet.has(id));
-      clearTimeout(rankAnim.timerId);
-      clearTimeout(rankAnim.settleTimerId);
-    } else {
-      if (rankAnim.movingId) {
-        cancelRankAnimation();
-        renderRankingList({ animateFlip: false });
+    const isBatch = targets.length > 1;
+    const targetIds = targets.map((p) => p.id);
+    const targetKey = [...targetIds].sort().join(",");
+
+    let preOrderIds = null;
+    if (!isBatch) {
+      const player = targets[0];
+      // Preserve seamless mid-climb starting position when rapidly scoring the same player;
+      // otherwise fast-forward any prior player's animation cleanly before starting.
+      if (
+        state.stepRankEnabled &&
+        !REDUCED_MOTION &&
+        rankAnim.movingId === player.id &&
+        Array.isArray(rankAnim.visualIds)
+      ) {
+        const validSet = new Set(state.players.map((p) => p.id));
+        preOrderIds = rankAnim.visualIds.filter((id) => validSet.has(id));
+        clearTimeout(rankAnim.timerId);
+        clearTimeout(rankAnim.settleTimerId);
+      } else {
+        if (rankAnim.movingId) {
+          cancelRankAnimation();
+          renderRankingList({ animateFlip: false });
+        }
+        preOrderIds = getSortedPlayers().map((p) => p.id);
       }
-      preOrderIds = getSortedPlayers().map((p) => p.id);
+    } else if (rankAnim.movingId) {
+      cancelRankAnimation();
+      renderRankingList({ animateFlip: false });
     }
 
     pushHistory();
 
-    // Snapshot previous ranks when scoring switches to a different player (or first score);
-    // keep the starting snapshot when scoring the same player consecutively so ▲N accumulates.
+    // Snapshot previous ranks when scoring switches to a different player/group;
+    // keep the starting snapshot on consecutive clicks for the same target(s) so ▲N accumulates.
     if (
-      state.lastScoredId !== player.id ||
+      state.lastScoredKey !== targetKey ||
       Object.keys(state.prevRanks).length === 0
     ) {
       const snapshot = {};
@@ -735,20 +920,38 @@
         snapshot[p.id] = p.rank;
       });
       state.prevRanks = snapshot;
-      state.lastScoredId = player.id;
+      state.lastScoredKey = targetKey;
     }
 
-    player.score += delta;
+    targets.forEach((p) => {
+      p.score += delta;
+    });
+
     const cls = delta > 0 ? "activity-delta-pos" : "activity-delta-neg";
-    state.lastActivity = `<strong>${escapeHtml(player.name)}</strong> <span class="${cls}">${formatDelta(delta)}점</span> (총 ${formatScore(player.score)}점)`;
+    if (isBatch) {
+      const leadName = escapeHtml(targets[0].name);
+      state.lastActivity = `<strong>${leadName} 외 ${targets.length - 1}명</strong> <span class="${cls}">${formatDelta(delta)}점</span> 일괄 반영`;
+    } else {
+      const one = targets[0];
+      state.lastActivity = `<strong>${escapeHtml(one.name)}</strong> <span class="${cls}">${formatDelta(delta)}점</span> (총 ${formatScore(one.score)}점)`;
+    }
 
     saveState();
     renderHeaderControls();
     renderTargetPanel();
     renderActivityBar();
 
-    const finalOrderIds = getSortedPlayers().map((p) => p.id);
-    playStepByStepRank(player.id, delta, preOrderIds, finalOrderIds);
+    if (isBatch) {
+      renderRankingList({
+        animateFlip: !REDUCED_MOTION,
+        flipDurationMs: 360,
+        changedPlayerIds: targetIds,
+        delta,
+      });
+    } else {
+      const finalOrderIds = getSortedPlayers().map((p) => p.id);
+      playStepByStepRank(targets[0].id, delta, preOrderIds, finalOrderIds);
+    }
   }
 
   function deletePlayer(id) {
@@ -759,12 +962,18 @@
     pushHistory();
 
     const [removed] = state.players.splice(idx, 1);
-    if (state.selectedId === id) {
+    state.selectedIds = state.selectedIds.filter((item) => item !== id);
+    if (state.selectedIds.length === 0 && !state.multiSelectMode) {
       const sorted = getSortedPlayers();
-      state.selectedId = sorted.length > 0 ? sorted[0].id : null;
+      if (sorted.length > 0) {
+        state.selectedIds = [sorted[0].id];
+      }
+    }
+    if (state.players.length === 0) {
+      state.multiSelectMode = false;
     }
     state.prevRanks = {};
-    state.lastScoredId = null;
+    state.lastScoredKey = null;
     state.lastActivity = `<strong>${escapeHtml(removed.name)}</strong> 삭제됨`;
 
     saveState();
@@ -780,7 +989,7 @@
       p.score = 0;
     });
     state.prevRanks = {};
-    state.lastScoredId = null;
+    state.lastScoredKey = null;
     state.lastActivity = "모든 참가자 점수를 <strong>0점</strong>으로 초기화함";
 
     saveState();
@@ -793,9 +1002,10 @@
     cancelRankAnimation();
     pushHistory();
     state.players = [];
-    state.selectedId = null;
+    state.selectedIds = [];
+    state.multiSelectMode = false;
     state.prevRanks = {};
-    state.lastScoredId = null;
+    state.lastScoredKey = null;
     state.lastActivity = "전체 참가자 목록을 삭제함";
 
     saveState();
@@ -808,9 +1018,10 @@
     cancelRankAnimation();
     const prev = state.history.pop();
     state.players = prev.players;
-    state.selectedId = prev.selectedId;
+    state.selectedIds = Array.isArray(prev.selectedIds) ? [...prev.selectedIds] : [];
+    state.multiSelectMode = Boolean(prev.multiSelectMode);
     state.prevRanks = prev.prevRanks ? { ...prev.prevRanks } : {};
-    state.lastScoredId = prev.lastScoredId || null;
+    state.lastScoredKey = prev.lastScoredKey || null;
     state.lastActivity = prev.lastActivity || "이전 상태로 되돌렸습니다.";
 
     saveState();
@@ -851,13 +1062,24 @@
   el.customForm.addEventListener("submit", (e) => {
     e.preventDefault();
     const raw = el.customInput.value.trim();
-    if (!raw) return;
+    if (el.customInput.validity && el.customInput.validity.badInput) {
+      setScoreFeedback("올바른 정수만 입력해 주세요.");
+      el.customInput.focus();
+      return;
+    }
+    if (!raw) {
+      setScoreFeedback("적용할 점수를 입력해 주세요.");
+      el.customInput.focus();
+      return;
+    }
     const value = Number(raw);
-    if (!Number.isInteger(value) || value === 0) {
+    if (!Number.isSafeInteger(value) || value === 0 || Math.abs(value) > MAX_SCORE_DELTA) {
+      setScoreFeedback(`0을 제외한 ±${MAX_SCORE_DELTA.toLocaleString("ko-KR")} 이하 정수를 입력해 주세요.`);
       el.customInput.focus();
       el.customInput.select();
       return;
     }
+    setScoreFeedback("");
     applyScore(value);
     el.customInput.value = "";
     el.customInput.focus();
@@ -872,9 +1094,14 @@
 
     const selectBtn = e.target.closest("[data-select-id]");
     if (selectBtn) {
-      selectPlayer(selectBtn.dataset.selectId);
+      const isModifier = e.shiftKey || e.ctrlKey || e.metaKey;
+      handleRowSelect(selectBtn.dataset.selectId, isModifier);
     }
   });
+
+  el.toggleMultiSelectBtn.addEventListener("click", toggleMultiSelectMode);
+  el.selectAllBtn.addEventListener("click", toggleSelectAll);
+  el.clearSelectionBtn.addEventListener("click", clearSelection);
 
   el.togglePresetEditorBtn.addEventListener("click", () => {
     const isOpening = el.presetEditor.hidden;
@@ -888,12 +1115,16 @@
 
   el.savePresetsBtn.addEventListener("click", () => {
     const inputs = [...el.presetEditorGrid.querySelectorAll("input")];
+    const hasBadInput = inputs.some((input) => input.validity && input.validity.badInput);
     const nextPresets = inputs.map((input) => Number(input.value.trim()));
     if (
+      hasBadInput ||
       nextPresets.length !== 6 ||
-      nextPresets.some((v) => !Number.isInteger(v) || v === 0)
+      nextPresets.some(
+        (v) => !Number.isSafeInteger(v) || v === 0 || Math.abs(v) > MAX_SCORE_DELTA
+      )
     ) {
-      setFeedback("프리셋은 0이 아닌 정수로 6개 모두 입력해 주세요.");
+      setScoreFeedback(`프리셋은 0이 아닌 ±${MAX_SCORE_DELTA.toLocaleString("ko-KR")} 이하 정수 6개로 입력해 주세요.`);
       return;
     }
 
@@ -903,7 +1134,7 @@
     el.presetEditor.hidden = true;
     el.togglePresetEditorBtn.setAttribute("aria-expanded", "false");
     el.togglePresetEditorBtn.classList.remove("is-active");
-    setFeedback("프리셋이 저장되었습니다.", true);
+    setScoreFeedback("프리셋이 저장되었습니다.", true);
   });
 
   el.resetPresetsBtn.addEventListener("click", () => {
@@ -911,7 +1142,7 @@
     saveState();
     renderPresetEditorInputs();
     renderPresetButtons();
-    setFeedback("프리셋을 기본값으로 복원했습니다.", true);
+    setScoreFeedback("프리셋을 기본값으로 복원했습니다.", true);
   });
 
   el.undoBtn.addEventListener("click", undoLastAction);
@@ -1383,20 +1614,46 @@
 
     function scheduleAhead() {
       if (!isRunning || !ctx) return;
-      const horizon = ctx.currentTime + 0.16;
+
+      const now = ctx.currentTime;
+      const loopDuration = LOOP_BEATS * SEC_PER_BEAT;
+      const currentEvtTime = loopStartTime + EVENTS[nextEventIdx][0] * SEC_PER_BEAT;
+
+      // Fast-forward cleanly in O(1) if returning from OS sleep or deep tab throttling
+      if (now - currentEvtTime > 2.5) {
+        const missedLoops = Math.floor((now - loopStartTime) / loopDuration);
+        if (missedLoops > 0) {
+          loopStartTime += missedLoops * loopDuration;
+        }
+        nextEventIdx = 0;
+        while (
+          nextEventIdx < EVENTS.length &&
+          loopStartTime + EVENTS[nextEventIdx][0] * SEC_PER_BEAT < now - 0.02
+        ) {
+          nextEventIdx += 1;
+        }
+        if (nextEventIdx >= EVENTS.length) {
+          nextEventIdx = 0;
+          loopStartTime += loopDuration;
+        }
+      }
+
+      // Use wider lookahead in background tabs where setInterval is throttled to ~1s
+      const lookahead = document.hidden ? 1.25 : 0.18;
+      const horizon = now + lookahead;
 
       while (true) {
         const evt = EVENTS[nextEventIdx];
         const noteTime = loopStartTime + evt[0] * SEC_PER_BEAT;
         if (noteTime > horizon) break;
 
-        if (noteTime >= ctx.currentTime - 0.05) {
+        if (noteTime >= now - 0.05) {
           const freq = NOTE_FREQ[evt[1]];
           if (freq) {
             // Subtle cylinder pin roll (+8ms for melody over accomp) & organic ±2ms breath
             const rollOffset = evt[3] ? 0 : 0.008;
             const humanBreath = (Math.random() - 0.5) * 0.004;
-            const exactTime = Math.max(ctx.currentTime, noteTime + rollOffset + humanBreath);
+            const exactTime = Math.max(now, noteTime + rollOffset + humanBreath);
             pluckTine(freq, exactTime, evt[2], evt[3]);
           }
         }
@@ -1404,10 +1661,19 @@
         nextEventIdx += 1;
         if (nextEventIdx >= EVENTS.length) {
           nextEventIdx = 0;
-          loopStartTime += LOOP_BEATS * SEC_PER_BEAT;
+          loopStartTime += loopDuration;
         }
       }
     }
+
+    document.addEventListener("visibilitychange", () => {
+      if (isRunning && ctx) {
+        if (!document.hidden && ctx.state === "suspended") {
+          ctx.resume().catch(() => {});
+        }
+        scheduleAhead();
+      }
+    });
 
     function setVolume(vol) {
       if (!ctx || !masterGain || !isRunning) return;
@@ -1464,7 +1730,7 @@
       const started = noelMusicBox.start(state.musicVolume);
       state.musicPlaying = Boolean(started);
       if (!started) {
-        setFeedback("이 브라우저에서는 오르골 오디오를 지원하지 않습니다.");
+        setScoreFeedback("이 브라우저에서는 오르골 오디오를 지원하지 않습니다.");
       }
     }
     renderHeaderControls();
